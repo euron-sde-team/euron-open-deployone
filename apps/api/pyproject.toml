@@ -1,0 +1,114 @@
+[project]
+name = "deployone"
+version = "0.1.0"
+description = "Euron Open DeployOne: a self-hosted git-push-to-deploy control plane. Servers registered over SSH, real Docker builds from GitHub, Traefik with automatic ACME certificates, live logs, one-click rollback, sealed secrets, and a two-step human confirmation on every production release."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12,<3.14"
+# One package for the API, the agent gateway, the build and release worker, the CLI and the
+# mock GitHub service used by the demo and the tests.
+dependencies = [
+  "pydantic>=2.9",
+  "pydantic-settings>=2.6",
+  "orjson>=3.10",
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.32",
+  "httpx>=0.28",
+  "pyjwt>=2.10",
+  "sqlalchemy[asyncio]>=2.0.36",
+  "asyncpg>=0.30",
+  "alembic>=1.14",
+  "redis>=5.2",
+  "argon2-cffi>=23.1",
+  "boto3>=1.35",
+  "cryptography>=43",
+  "prometheus-client>=0.21",
+  "opentelemetry-api>=1.28",
+  "opentelemetry-sdk>=1.28",
+  "opentelemetry-exporter-otlp-proto-http>=1.28",
+  "pyyaml>=6.0",
+  # Server registration: SSH and SFTP in pure Python (no ssh binary in the image).
+  "asyncssh>=2.18",
+  # The build worker talks to the isolated build daemon over the Docker Engine API.
+  "docker>=7.1",
+]
+
+[project.scripts]
+deployone = "deployone.cli:main"
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=0.24",
+  "pytest-cov>=6.0",
+  "ruff>=0.8",
+  "mypy>=1.13",
+  "boto3-stubs[s3,kms,ecr]>=1.35",
+  "types-pyyaml>=6.0",
+  "types-docker>=7.1",
+  "websockets>=13",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/deployone"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "S", "A", "C4", "SIM", "RUF", "ASYNC", "PT"]
+ignore = ["S101", "B008", "RUF012", "RUF001"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["N803", "S105", "S106", "S108", "S311", "S603", "S607", "S608", "E501", "PT018", "PT022", "PT011", "S110", "ASYNC109", "ASYNC110", "ASYNC221", "ASYNC230", "ASYNC251"]
+# Pytest style rules do not apply outside tests (asserts there narrow types).
+"src/**" = ["PT"]
+"src/deployone/migrations/**" = ["E501", "UP", "I"]
+"src/deployone/demo/**" = ["E501", "S311", "S105"]
+# The mock GitHub service shells out to git with fixed argument lists (never a shell).
+"src/deployone/mockgithub/**" = ["S603", "S607", "S105"]
+# The build worker runs git with fixed argument lists (never a shell).
+"src/deployone/builds/git.py" = ["S603", "S607"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+mypy_path = "src"
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["asyncssh.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]
+markers = [
+  "integration: needs Postgres, Redis and Floci (make test-integration)",
+  "deploy: needs the build daemon, the registry, the ACME test CA and the test server (make test-integration)",
+  "network: needs outbound internet (installs Docker from the distribution's package mirror); skipped when offline",
+]
+addopts = "-ra"
+# A test running longer than this gets every thread's stack dumped (it is not killed), so
+# a hang shows where it waits instead of only that it waits.
+faulthandler_timeout = 600
+
+[tool.coverage.run]
+source = ["deployone"]
+branch = true
+concurrency = ["greenlet", "thread"]
+# Migrations are exercised by every integration run (the suite builds its database with
+# them); the demo seed is exercised by make demo.
+omit = ["*/migrations/*", "*/demo/*"]
+
+[tool.coverage.report]
+skip_empty = true
+show_missing = true

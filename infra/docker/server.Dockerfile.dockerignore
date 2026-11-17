@@ -1,0 +1,9 @@
+# Build context: the repository root. Only apps/api and apps/agent are needed.
+**
+!apps/api/pyproject.toml
+!apps/api/uv.lock
+!apps/api/README.md
+!apps/api/src/**
+!apps/agent/**
+**/__pycache__
+**/*.pyc
