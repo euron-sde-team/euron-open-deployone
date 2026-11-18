@@ -63,7 +63,9 @@ async def signer(container: Container, session: AsyncSession) -> Signer:
             format=serialization.PrivateFormat.Raw,
             encryption_algorithm=serialization.NoEncryption(),
         )
-        sealed = await container.sealer.seal(base64.b64encode(raw).decode(), f"system_key:{KEY_NAME}")
+        sealed = await container.sealer.seal(
+            base64.b64encode(raw).decode(), f"system_key:{KEY_NAME}"
+        )
         await session.execute(
             insert(SystemKey)
             .values(name=KEY_NAME, private_sealed=sealed, public_key=_public_b64(key))

@@ -21,7 +21,10 @@ MIN_SECRET_LENGTH = 6
 
 _PATTERNS = [
     (re.compile(r"\bd1[ae]_[A-Za-z0-9_-]{20,}"), "[secret:deployone-credential]"),
-    (re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})"), "[secret:github-token]"),
+    (
+        re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})"),
+        "[secret:github-token]",
+    ),
     (re.compile(r"(https?://)[^/\s:@]+:[^/\s@]+@"), r"\1[secret:url-credentials]@"),
 ]
 
@@ -36,10 +39,8 @@ class Redactor:
         # Longest first, so a secret that contains another is replaced whole.
         pairs.sort(key=lambda p: len(p[0]), reverse=True)
         self._pairs = pairs
-        self._literal = (
-            re.compile("|".join(re.escape(v) for v, _ in pairs)) if pairs else None
-        )
-        self._names = {v: n for v, n in pairs}
+        self._literal = re.compile("|".join(re.escape(v) for v, _ in pairs)) if pairs else None
+        self._names = dict(pairs)
 
     def __call__(self, line: str) -> str:
         return self.redact(line)[0]

@@ -12,7 +12,8 @@ from deployone.core.schemas import ApiModel
 
 ServerStatus = Literal["pending", "connecting", "installing", "ready", "offline", "failed"]
 LABEL = r"^[a-z0-9][a-z0-9._-]{0,31}$"
-DOMAIN = r"^(?=.{1,200}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
+_LABEL_RE = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+DOMAIN = rf"^(?=.{{1,200}}$)({_LABEL_RE})(\.{_LABEL_RE})+$"
 
 
 def clean_labels(v: list[str] | None) -> list[str] | None:

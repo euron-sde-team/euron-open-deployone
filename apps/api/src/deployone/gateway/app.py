@@ -19,7 +19,9 @@ from deployone.gateway.router import router
 from deployone.system.router import health_router
 
 
-def create_gateway_app(settings: Settings | None = None, container: Container | None = None) -> FastAPI:
+def create_gateway_app(
+    settings: Settings | None = None, container: Container | None = None
+) -> FastAPI:
     settings = settings or get_settings()
     import_all_models()
     configure_logging(settings.log_level)

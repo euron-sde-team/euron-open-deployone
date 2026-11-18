@@ -72,7 +72,9 @@ class SetupLog:
         await self.line(f"==> {text}", "system")
 
 
-async def _status(container: Container, server_id: uuid.UUID, scope: OrgScope, **values: object) -> None:
+async def _status(
+    container: Container, server_id: uuid.UUID, scope: OrgScope, **values: object
+) -> None:
     async with container.db.sessionmaker() as session:
         s = await ServerRepository(session, scope).require(server_id)
         for k, v in values.items():
@@ -80,7 +82,9 @@ async def _status(container: Container, server_id: uuid.UUID, scope: OrgScope, *
         await session.commit()
 
 
-async def _sh(shell: Shell, out: SetupLog, command: str, *, sudo: bool, timeout_s: float | None = None) -> str:
+async def _sh(
+    shell: Shell, out: SetupLog, command: str, *, sudo: bool, timeout_s: float | None = None
+) -> str:
     wrapped = f"sh -c {shlex.quote(command)}"
     if sudo:
         wrapped = f"sudo -n {wrapped}"
@@ -111,7 +115,9 @@ async def run_setup(container: Container, server_id: uuid.UUID) -> str:
         token, _ = await issue_enrollment(container, session, s)
         await session.commit()
     out = SetupLog(container, server_id, Redactor({"enrollment-token": token}))
-    await container.redis.delete(streams.key("setup", server_id), streams.done_key("setup", server_id))
+    await container.redis.delete(
+        streams.key("setup", server_id), streams.done_key("setup", server_id)
+    )
     status, detail = "failed", ""
     try:
         await out.step(f"Connecting to {username}@{host}:{port}")
@@ -137,9 +143,11 @@ async def run_setup(container: Container, server_id: uuid.UUID) -> str:
             )
             await out.step("Detecting the operating system")
             facts = (await _sh(shell, out, scripts.DETECT, sudo=False)).splitlines()
-            kernel, machine, os_name, uid = (facts + ["", "", "", ""])[:4]
+            kernel, machine, os_name, uid = ([*facts, "", "", "", ""])[:4]
             if kernel.strip() != "Linux":
-                raise SetupFailedError(f"DeployOne needs a Linux server, this is {kernel}", "unsupported_os")
+                raise SetupFailedError(
+                    f"DeployOne needs a Linux server, this is {kernel}", "unsupported_os"
+                )
             arch = ARCH.get(machine.strip())
             if arch is None:
                 raise SetupFailedError(f"Unsupported architecture {machine}", "unsupported_arch")
@@ -177,7 +185,9 @@ async def run_setup(container: Container, server_id: uuid.UUID) -> str:
             info = json.loads(await _sh(shell, out, scripts.DOCKER_INFO, sudo=sudo) or "{}")
             version = str(info.get("ServerVersion") or "")
             if not version:
-                raise SetupFailedError("docker info did not report a server version", "docker_unhealthy")
+                raise SetupFailedError(
+                    "docker info did not report a server version", "docker_unhealthy"
+                )
             await out.line(
                 f"Docker {version}, storage driver {info.get('Driver')}, "
                 f"{info.get('NCPU')} CPUs, {int(info.get('MemTotal') or 0) // (1024 * 1024)} MiB"
@@ -194,10 +204,11 @@ async def run_setup(container: Container, server_id: uuid.UUID) -> str:
             binary = Path(settings.agent_binaries_dir) / f"deployone-agent-linux-{arch}"
             if not binary.is_file():
                 raise SetupFailedError(
-                    f"The agent binary for linux/{arch} is not in AGENT_BINARIES_DIR", "agent_missing"
+                    f"The agent binary for linux/{arch} is not in AGENT_BINARIES_DIR",
+                    "agent_missing",
                 )
-            tmp_bin = f"/tmp/deployone-agent-{uuid.uuid4().hex[:8]}"
-            tmp_cfg = f"/tmp/deployone-agent-{uuid.uuid4().hex[:8]}.json"
+            tmp_bin = f"/tmp/deployone-agent-{uuid.uuid4().hex[:8]}"  # noqa: S108 on the server, moved into place at once
+            tmp_cfg = f"/tmp/deployone-agent-{uuid.uuid4().hex[:8]}.json"  # noqa: S108 written 0600
             await shell.write_file(tmp_bin, binary.read_bytes(), 0o755)
             config = scripts.agent_config(
                 gateway_url=settings.agent_gateway_url,
@@ -242,7 +253,9 @@ async def run_setup(container: Container, server_id: uuid.UUID) -> str:
             timeout_s=300,
         )
         detail_proxy = result.require()
-        await out.line(f"Proxy {detail_proxy.get('image', '')} running ({detail_proxy.get('state', 'ok')})")
+        await out.line(
+            f"Proxy {detail_proxy.get('image', '')} running ({detail_proxy.get('state', 'ok')})"
+        )
         status, detail = "ready", "Docker, agent and proxy are running"
         await out.step("Server ready")
         metrics.SERVER_SETUPS.labels("ready").inc()

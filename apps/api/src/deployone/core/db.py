@@ -70,6 +70,7 @@ class Database:
 
 def import_all_models() -> None:
     """Import every domain's models so Base.metadata is complete (Alembic, tests)."""
+    from deployone.agents import models as _agents  # noqa: F401
     from deployone.audit import models as _audit  # noqa: F401
     from deployone.auth import models as _auth  # noqa: F401
     from deployone.builds import models as _builds  # noqa: F401
@@ -77,7 +78,6 @@ def import_all_models() -> None:
     from deployone.deployments import models as _deployments  # noqa: F401
     from deployone.domains import models as _domains  # noqa: F401
     from deployone.github import models as _github  # noqa: F401
-    from deployone.agents import models as _agents  # noqa: F401
     from deployone.orgs import models as _orgs  # noqa: F401
     from deployone.projects import models as _projects  # noqa: F401
     from deployone.servers import models as _servers  # noqa: F401

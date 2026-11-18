@@ -58,7 +58,9 @@ class EnrollOut(ApiModel):
     agent_id: uuid.UUID
     agent_secret: str = Field(description="Returned once; the agent stores it 0600")
     server_id: uuid.UUID
-    signing_key: str = Field(description="Ed25519 public key (base64) every operation is signed with")
+    signing_key: str = Field(
+        description="Ed25519 public key (base64) every operation is signed with"
+    )
     heartbeat_s: int
     poll_wait_s: int
 
@@ -109,7 +111,9 @@ async def authenticated_agent(request: Request, session: SessionDep) -> AgentIde
     )
     if agent is None:
         metrics.AGENT_REQUESTS.labels(request.url.path.rsplit("/", 1)[-1], "unauthenticated").inc()
-        raise AuthenticationError("Unknown or revoked agent credential", code="agent_unauthenticated")
+        raise AuthenticationError(
+            "Unknown or revoked agent credential", code="agent_unauthenticated"
+        )
     return AgentIdentity(agent)
 
 
@@ -133,7 +137,9 @@ async def install_sh(
         registry_host=s.registry_host,
         registry_insecure=s.registry_insecure,
     )
-    return PlainTextResponse(body, media_type="text/x-shellscript", headers={"cache-control": "no-store"})
+    return PlainTextResponse(
+        body, media_type="text/x-shellscript", headers={"cache-control": "no-store"}
+    )
 
 
 @router.get("/download/{platform}", summary="The agent binary (open source, no secret inside)")
@@ -146,15 +152,27 @@ async def download(platform: str, container: ContainerDep) -> FileResponse:
     return FileResponse(path, media_type="application/octet-stream", filename=path.name)
 
 
-@router.post("/enroll", response_model=EnrollOut, summary="Trade a one-time enrollment token for an agent credential")
-async def enroll(body: EnrollIn, request: Request, container: ContainerDep, session: SessionDep) -> EnrollOut:
-    decision = await limit(container.kv, f"enroll:{client_ip(request)}", container.settings.enroll_rpm_per_ip)
+@router.post(
+    "/enroll",
+    response_model=EnrollOut,
+    summary="Trade a one-time enrollment token for an agent credential",
+)
+async def enroll(
+    body: EnrollIn, request: Request, container: ContainerDep, session: SessionDep
+) -> EnrollOut:
+    decision = await limit(
+        container.kv, f"enroll:{client_ip(request)}", container.settings.enroll_rpm_per_ip
+    )
     if not decision.allowed:
-        raise RateLimitedError("Too many enrollment attempts", headers={"retry-after": str(decision.retry_after_s)})
+        raise RateLimitedError(
+            "Too many enrollment attempts", headers={"retry-after": str(decision.retry_after_s)}
+        )
     agent = await agent_by_enrollment(session, token_hash(body.enrollment_token))
     if agent is None:
         metrics.AGENT_REQUESTS.labels("enroll", "refused").inc()
-        raise AuthenticationError("The enrollment token is invalid, used or expired", code="enrollment_refused")
+        raise AuthenticationError(
+            "The enrollment token is invalid, used or expired", code="enrollment_refused"
+        )
     secret, hashed = new_prefixed_secret("d1a_")
     now = datetime.now(UTC)
     agent.secret_hash = hashed
@@ -198,7 +216,9 @@ async def enroll(body: EnrollIn, request: Request, container: ContainerDep, sess
 
 
 @router.post("/heartbeat", summary="Liveness and what the server's Docker reports")
-async def heartbeat(body: HeartbeatIn, me: Agent, session: SessionDep, container: ContainerDep) -> dict[str, int]:
+async def heartbeat(
+    body: HeartbeatIn, me: Agent, session: SessionDep, container: ContainerDep
+) -> dict[str, int]:
     now = datetime.now(UTC)
     server = await ServerRepository(session, me.scope).require(me.server_id)
     agent = await session.get(ServerAgent, me.agent_id)
@@ -207,7 +227,11 @@ async def heartbeat(body: HeartbeatIn, me: Agent, session: SessionDep, container
         agent.version = body.version[:32] or agent.version
         agent.hostname = body.hostname[:253] or agent.hostname
     server.last_seen_at = now
-    server.last_health = {**body.docker, "containers": body.containers, "checked_at": now.isoformat()}
+    server.last_health = {
+        **body.docker,
+        "containers": body.containers,
+        "checked_at": now.isoformat(),
+    }
     if body.docker.get("server_version"):
         server.docker_version = str(body.docker["server_version"])[:64]
     if server.status == "offline":
@@ -247,7 +271,14 @@ async def job_result(
     job_id: uuid.UUID, body: ResultIn, me: Agent, session: SessionDep, container: ContainerDep
 ) -> dict[str, bool]:
     done = await agents.complete(
-        container, session, me.scope, me.server_id, job_id, ok=body.ok, result=body.result, error=body.error
+        container,
+        session,
+        me.scope,
+        me.server_id,
+        job_id,
+        ok=body.ok,
+        result=body.result,
+        error=body.error,
     )
     if not done:
         raise NotFoundError("No delivered operation with this id for this server")
@@ -258,8 +289,12 @@ async def job_result(
 _REDACTOR_TTL_S = 30.0
 
 
-async def _redactor(container: ContainerDep, session: SessionDep, scope: OrgScope, d: Deployment) -> Redactor:
-    cache: dict[uuid.UUID, tuple[float, Redactor]] = container.extras.setdefault("gateway_redactors", {})  # type: ignore[assignment]
+async def _redactor(
+    container: ContainerDep, session: SessionDep, scope: OrgScope, d: Deployment
+) -> Redactor:
+    cache: dict[uuid.UUID, tuple[float, Redactor]] = container.extras.setdefault(
+        "gateway_redactors", {}
+    )  # type: ignore[assignment]
     hit = cache.get(d.id)
     if hit and hit[0] > time.monotonic():
         return hit[1]
@@ -271,25 +306,35 @@ async def _redactor(container: ContainerDep, session: SessionDep, scope: OrgScop
 
 
 @router.post("/logs", summary="Ship runtime log lines of containers on this server")
-async def ship_logs(body: LogsIn, me: Agent, session: SessionDep, container: ContainerDep) -> dict[str, int]:
+async def ship_logs(
+    body: LogsIn, me: Agent, session: SessionDep, container: ContainerDep
+) -> dict[str, int]:
     ids = {e.deployment_id for e in body.entries}
-    owned = {
-        d.id: d
-        for d in (
-            await session.scalars(
-                select(Deployment).where(
-                    Deployment.id.in_(ids),
-                    Deployment.org_id == me.scope.org_id,
-                    Deployment.server_id == me.server_id,
+    owned = (
+        {
+            d.id: d
+            for d in (
+                await session.scalars(
+                    select(Deployment).where(
+                        Deployment.id.in_(ids),
+                        Deployment.org_id == me.scope.org_id,
+                        Deployment.server_id == me.server_id,
+                    )
                 )
-            )
-        ).all()
-    } if ids else {}
+            ).all()
+        }
+        if ids
+        else {}
+    )
     accepted = 0
     for deployment_id, d in owned.items():
         redactor = await _redactor(container, session, me.scope, d)
         for stream_name in ("stdout", "stderr"):
-            entries = [e for e in body.entries if e.deployment_id == deployment_id and e.stream == stream_name]
+            entries = [
+                e
+                for e in body.entries
+                if e.deployment_id == deployment_id and e.stream == stream_name
+            ]
             if not entries:
                 continue
             at = datetime.fromtimestamp(entries[-1].ts / 1000, UTC) if entries[-1].ts else None
@@ -308,4 +353,3 @@ async def ship_logs(body: LogsIn, me: Agent, session: SessionDep, container: Con
     await session.rollback()
     metrics.AGENT_REQUESTS.labels("logs", "ok").inc()
     return {"accepted": accepted, "ignored": len(body.entries) - accepted}
-

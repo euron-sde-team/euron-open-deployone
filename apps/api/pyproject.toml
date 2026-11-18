@@ -72,7 +72,7 @@ ignore = ["S101", "B008", "RUF012", "RUF001"]
 "src/deployone/migrations/**" = ["E501", "UP", "I"]
 "src/deployone/demo/**" = ["E501", "S311", "S105"]
 # The mock GitHub service shells out to git with fixed argument lists (never a shell).
-"src/deployone/mockgithub/**" = ["S603", "S607", "S105"]
+"src/deployone/mockgithub/**" = ["S603", "S607", "S105", "S108", "E501"]
 # The build worker runs git with fixed argument lists (never a shell).
 "src/deployone/builds/git.py" = ["S603", "S607"]
 

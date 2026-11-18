@@ -67,12 +67,20 @@ class Worker:
         self.settings = settings
         self.name = name or worker_name()
         self.started_at = datetime.now(UTC)
-        self.stats: dict[str, Any] = {"loops": 0, "releases": 0, "builds": 0, "setups": 0, "errors": 0}
+        self.stats: dict[str, Any] = {
+            "loops": 0,
+            "releases": 0,
+            "builds": 0,
+            "setups": 0,
+            "errors": 0,
+        }
         self.work: set[asyncio.Task[Any]] = set()
         self.setups: set[asyncio.Task[Any]] = set()
         self._last_housekeeping = 0.0
 
-    def _spawn(self, pool: set[asyncio.Task[Any]], coro: Coroutine[Any, Any, Any], label: str) -> None:
+    def _spawn(
+        self, pool: set[asyncio.Task[Any]], coro: Coroutine[Any, Any, Any], label: str
+    ) -> None:
         task = asyncio.create_task(coro, name=label)
         pool.add(task)
 
@@ -104,7 +112,9 @@ class Worker:
     async def _release(self, deployment_id: uuid.UUID) -> None:
         outcome = await release.process(self.c, deployment_id, self.name)
         self.stats["releases"] += 1
-        log.info("release finished", extra={"deployment_id": str(deployment_id), "outcome": outcome})
+        log.info(
+            "release finished", extra={"deployment_id": str(deployment_id), "outcome": outcome}
+        )
 
     async def _build(self, build_id: uuid.UUID) -> None:
         b = await builds.run(self.c, build_id, self.name)
@@ -163,28 +173,52 @@ class Worker:
         if time.monotonic() - self._last_housekeeping < HOUSEKEEPING_S:
             return
         self._last_housekeeping = time.monotonic()
-        stale_after = timedelta(seconds=self.settings.build_timeout_s + self.settings.release_health_timeout_s + 900)
+        stale_after = timedelta(
+            seconds=self.settings.build_timeout_s + self.settings.release_health_timeout_s + 900
+        )
         async with self.c.db.sessionmaker() as session:
             expired = await expire_stale(session)
             jobs = await agents.expire_stale(session)
-            setups = await servers.fail_stale_setups(session, timedelta(seconds=self.settings.ssh_command_timeout_s * 3))
-            offline = await servers.mark_offline(session, timedelta(seconds=self.settings.agent_offline_after_s))
+            setups = await servers.fail_stale_setups(
+                session, timedelta(seconds=self.settings.ssh_command_timeout_s * 3)
+            )
+            offline = await servers.mark_offline(
+                session, timedelta(seconds=self.settings.agent_offline_after_s)
+            )
             cutoff = datetime.now(UTC) - stale_after
             stuck = await session.execute(
                 update(Deployment)
-                .where(Deployment.status.in_(("building", "releasing")), Deployment.started_at < cutoff)
-                .values(status="failed", failure_stage="internal", error="The worker running this release stopped", finished_at=datetime.now(UTC))
+                .where(
+                    Deployment.status.in_(("building", "releasing")), Deployment.started_at < cutoff
+                )
+                .values(
+                    status="failed",
+                    failure_stage="internal",
+                    error="The worker running this release stopped",
+                    finished_at=datetime.now(UTC),
+                )
             )
             await session.execute(
                 update(Build)
-                .where(Build.status.in_(("cloning", "building", "pushing")), Build.started_at < cutoff)
-                .values(status="failed", error="The worker running this build stopped", finished_at=datetime.now(UTC))
+                .where(
+                    Build.status.in_(("cloning", "building", "pushing")), Build.started_at < cutoff
+                )
+                .values(
+                    status="failed",
+                    error="The worker running this build stopped",
+                    finished_at=datetime.now(UTC),
+                )
             )
             await session.commit()
         if expired or jobs or setups or offline or stuck.rowcount:  # type: ignore[attr-defined]
             log.info(
                 "housekeeping",
-                extra={"expired_confirmations": expired, "expired_jobs": jobs, "failed_setups": setups, "offline_servers": offline},
+                extra={
+                    "expired_confirmations": expired,
+                    "expired_jobs": jobs,
+                    "failed_setups": setups,
+                    "offline_servers": offline,
+                },
             )
 
     async def tick(self) -> int:
@@ -208,7 +242,9 @@ class Worker:
             claimed = await self.tick()
             if claimed:
                 continue
-            waiter = asyncio.create_task(queue.wait(self.c.redis, queue.WORKER, self.settings.worker_poll_interval_s))
+            waiter = asyncio.create_task(
+                queue.wait(self.c.redis, queue.WORKER, self.settings.worker_poll_interval_s)
+            )
             stopper = asyncio.create_task(stop.wait())
             await asyncio.wait({waiter, stopper}, return_when=asyncio.FIRST_COMPLETED)
             for t in (waiter, stopper):
@@ -217,7 +253,9 @@ class Worker:
         if running:
             log.info("waiting for running work", extra={"items": len(running)})
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(asyncio.gather(*running, return_exceptions=True), timeout=SHUTDOWN_GRACE_S)
+                await asyncio.wait_for(
+                    asyncio.gather(*running, return_exceptions=True), timeout=SHUTDOWN_GRACE_S
+                )
         log.info("worker stopped", extra={"worker": self.name})
 
 

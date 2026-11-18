@@ -43,7 +43,9 @@ async def readyz(container: ContainerDep, response: Response) -> dict[str, Any]:
         async with container.db.engine.connect() as conn:
             await conn.execute(text("select 1"))
 
-    checks = dict(await asyncio.gather(_probe("postgres", pg()), _probe("redis", container.redis.ping())))
+    checks = dict(
+        await asyncio.gather(_probe("postgres", pg()), _probe("redis", container.redis.ping()))
+    )
     ok = all(c["ok"] for c in checks.values())
     response.status_code = 200 if ok else 503
     return {"status": "ready" if ok else "unavailable", "checks": checks}
@@ -95,7 +97,11 @@ class SystemOut(ApiModel):
     counts: dict[str, int]
 
 
-@router.get("/api/v1/system", response_model=SystemOut, summary="Instance state and worker heartbeats (instance administrators)")
+@router.get(
+    "/api/v1/system",
+    response_model=SystemOut,
+    summary="Instance state and worker heartbeats (instance administrators)",
+)
 async def system(_: InstanceAdmin, session: SessionDep, container: ContainerDep) -> SystemOut:
     from deployone.builds.models import Build
     from deployone.deployments.models import Deployment
@@ -104,9 +110,19 @@ async def system(_: InstanceAdmin, session: SessionDep, container: ContainerDep)
 
     s = container.settings
     alive_after = datetime.now(UTC) - timedelta(seconds=max(s.worker_poll_interval_s * 5, 30))
-    beats = (await session.scalars(select(WorkerHeartbeat).order_by(WorkerHeartbeat.last_seen_at.desc()).limit(50))).all()
+    beats = (
+        await session.scalars(
+            select(WorkerHeartbeat).order_by(WorkerHeartbeat.last_seen_at.desc()).limit(50)
+        )
+    ).all()
     counts = {}
-    for label, model in (("organizations", Organization), ("users", User), ("servers", Server), ("builds", Build), ("deployments", Deployment)):
+    for label, model in (
+        ("organizations", Organization),
+        ("users", User),
+        ("servers", Server),
+        ("builds", Build),
+        ("deployments", Deployment),
+    ):
         counts[label] = int(await session.scalar(select(func.count()).select_from(model)) or 0)
     return SystemOut(
         version=__version__,

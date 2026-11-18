@@ -16,12 +16,19 @@ router = APIRouter(prefix="/api/v1/domains", tags=["domains"])
 
 
 @router.get("", response_model=list[DomainOut], summary="Custom domains and their certificates")
-async def list_domains(org_id: uuid.UUID, caller: CallerDep, project_id: uuid.UUID | None = None) -> list[DomainOut]:
+async def list_domains(
+    org_id: uuid.UUID, caller: CallerDep, project_id: uuid.UUID | None = None
+) -> list[DomainOut]:
     m = await caller.in_org(org_id)
     return await service.list_out(caller.session, m, project_id)
 
 
-@router.post("", response_model=DomainOut, status_code=201, summary="Attach a domain (certificate issued automatically over ACME)")
+@router.post(
+    "",
+    response_model=DomainOut,
+    status_code=201,
+    summary="Attach a domain (certificate issued automatically over ACME)",
+)
 async def attach(body: DomainCreate, caller: CallerDep, container: ContainerDep) -> DomainOut:
     m = await caller.for_row(Environment, body.environment_id)
     d = await service.attach(container, caller.session, m, body.environment_id, body.hostname)

@@ -168,7 +168,9 @@ async def run(
 # --- gateway side ------------------------------------------------------------------------
 
 
-async def claim_next(session: AsyncSession, scope: OrgScope, server_id: uuid.UUID) -> AgentJob | None:
+async def claim_next(
+    session: AsyncSession, scope: OrgScope, server_id: uuid.UUID
+) -> AgentJob | None:
     """The oldest unexpired operation queued for this server, marked delivered (row-locked,
     so two long-polls of the same agent never receive the same operation)."""
     now = datetime.now(UTC)
@@ -270,4 +272,3 @@ async def recent_for_deployment(
             )
         ).all()
     )
-

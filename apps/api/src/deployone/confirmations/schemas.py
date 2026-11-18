@@ -21,7 +21,9 @@ class ConfirmationCreate(ApiModel):
     kind: ConfirmationKind
     environment_id: uuid.UUID
     build_id: uuid.UUID | None = Field(None, description="deploy: the successful build to release")
-    deployment_id: uuid.UUID | None = Field(None, description="rollback: the earlier release to restore")
+    deployment_id: uuid.UUID | None = Field(
+        None, description="rollback: the earlier release to restore"
+    )
 
 
 class ConfirmationOut(ApiModel):
@@ -56,4 +58,6 @@ class BeginIn(ApiModel):
     model_config = ConfigDict(extra="forbid")
 
     confirm_token: str = Field(min_length=8, max_length=200)
-    digest: str = Field(min_length=64, max_length=64, description="The digest shown with the release")
+    digest: str = Field(
+        min_length=64, max_length=64, description="The digest shown with the release"
+    )

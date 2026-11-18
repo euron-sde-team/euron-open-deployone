@@ -19,8 +19,8 @@ from deployone.core.deps import ContainerDep
 from deployone.core.errors import AppError
 from deployone.core.middleware import SESSION_COOKIE
 from deployone.core.schemas import ApiModel
-from deployone.core.security import decode_session
 from deployone.core.scope import locate_org
+from deployone.core.security import decode_session
 from deployone.deployments.models import Deployment
 from deployone.logs import streams
 from deployone.orgs.access import CallerDep, role_in
@@ -49,7 +49,9 @@ def _out(line: streams.LogLine) -> LogLineOut:
     return LogLineOut(id=line.id, ts=line.ts.isoformat(), stream=line.stream, text=line.text)
 
 
-async def _target(session: AsyncSession, kind: str, model: type, id_: uuid.UUID) -> tuple[str, uuid.UUID, str | None]:
+async def _target(
+    session: AsyncSession, kind: streams.LogKind, model: type, id_: uuid.UUID
+) -> tuple[streams.LogKind, uuid.UUID, str | None]:
     """The stream (kind, id) a request names, and its archive key if any. Callers have
     already checked the caller may see ``id_``."""
     if model is Deployment and kind == "build":
@@ -69,26 +71,49 @@ async def _target(session: AsyncSession, kind: str, model: type, id_: uuid.UUID)
     return kind, id_, None
 
 
-async def _history(container: Container, kind: str, stream_id: uuid.UUID, archive_key: str | None) -> LogPage:
-    lines = await streams.history(container.redis, kind, stream_id)  # type: ignore[arg-type]
+async def _history(
+    container: Container, kind: streams.LogKind, stream_id: uuid.UUID, archive_key: str | None
+) -> LogPage:
+    lines = await streams.history(container.redis, kind, stream_id)
     if lines:
-        return LogPage(lines=[_out(x) for x in lines], done=await streams.is_done(container.redis, kind, stream_id), source="live")  # type: ignore[arg-type]
+        return LogPage(
+            lines=[_out(x) for x in lines],
+            done=await streams.is_done(container.redis, kind, stream_id),
+            source="live",
+        )
     if archive_key:
-        return LogPage(lines=[_out(x) for x in await streams.read_archive(container.storage, archive_key)], done=True, source="archive")
+        return LogPage(
+            lines=[_out(x) for x in await streams.read_archive(container.storage, archive_key)],
+            done=True,
+            source="archive",
+        )
     return LogPage(lines=[], done=False, source="live")
 
 
-@router.get("/api/v1/deployments/{deployment_id}/logs/history", response_model=LogPage, summary="A deployment's build, release or runtime log so far")
+@router.get(
+    "/api/v1/deployments/{deployment_id}/logs/history",
+    response_model=LogPage,
+    summary="A deployment's build, release or runtime log so far",
+)
 async def deployment_history(
-    deployment_id: uuid.UUID, caller: CallerDep, container: ContainerDep, kind: DeploymentLogKind = Query("release")
+    deployment_id: uuid.UUID,
+    caller: CallerDep,
+    container: ContainerDep,
+    kind: DeploymentLogKind = Query("release"),
 ) -> LogPage:
     await caller.for_row(Deployment, deployment_id)
     k, sid, archive = await _target(caller.session, kind, Deployment, deployment_id)
     return await _history(container, k, sid, archive)
 
 
-@router.get("/api/v1/servers/{server_id}/setup-log", response_model=LogPage, summary="The server's registration log")
-async def setup_history(server_id: uuid.UUID, caller: CallerDep, container: ContainerDep) -> LogPage:
+@router.get(
+    "/api/v1/servers/{server_id}/setup-log",
+    response_model=LogPage,
+    summary="The server's registration log",
+)
+async def setup_history(
+    server_id: uuid.UUID, caller: CallerDep, container: ContainerDep
+) -> LogPage:
     await caller.for_row(Server, server_id)
     k, sid, archive = await _target(caller.session, "setup", Server, server_id)
     return await _history(container, k, sid, archive)
@@ -111,7 +136,7 @@ async def _ws_user(ws: WebSocket, container: Container) -> User | None:
         return user
 
 
-async def _stream(ws: WebSocket, model: type, id_: uuid.UUID, kind: str) -> None:
+async def _stream(ws: WebSocket, model: type, id_: uuid.UUID, kind: streams.LogKind) -> None:
     container: Container = ws.app.state.container
     origin = ws.headers.get("origin")
     allowed = set(container.settings.cors_origins) | {container.settings.public_url.rstrip("/")}
@@ -141,14 +166,14 @@ async def _stream(ws: WebSocket, model: type, id_: uuid.UUID, kind: str) -> None
             return
         after = "0-0"
         while True:
-            lines = await streams.follow(container.redis, k, sid, after, block_ms=2_000)  # type: ignore[arg-type]
+            lines = await streams.follow(container.redis, k, sid, after, block_ms=2_000)
             for line in lines:
                 await ws.send_json({"type": "line", **_out(line).model_dump()})
                 after = line.id
-            if not lines and k != "runtime" and await streams.is_done(container.redis, k, sid):  # type: ignore[arg-type]
+            if not lines and k != "runtime" and await streams.is_done(container.redis, k, sid):
                 # Every line was appended before the done marker: drain what arrived
                 # between the last read and the marker check, then close.
-                while tail := await streams.follow(container.redis, k, sid, after, block_ms=None):  # type: ignore[arg-type]
+                while tail := await streams.follow(container.redis, k, sid, after, block_ms=None):
                     for line in tail:
                         await ws.send_json({"type": "line", **_out(line).model_dump()})
                         after = line.id
@@ -164,11 +189,10 @@ async def _stream(ws: WebSocket, model: type, id_: uuid.UUID, kind: str) -> None
 
 
 @router.websocket("/api/v1/deployments/{deployment_id}/logs")
-async def deployment_logs(ws: WebSocket, deployment_id: uuid.UUID, kind: str = "release") -> None:
+async def deployment_logs(
+    ws: WebSocket, deployment_id: uuid.UUID, kind: DeploymentLogKind = "release"
+) -> None:
     """Live logs of one deployment: ``?kind=build|release|runtime``."""
-    if kind not in ("build", "release", "runtime"):
-        await ws.close(code=4422)
-        return
     await _stream(ws, Deployment, deployment_id, kind)
 
 

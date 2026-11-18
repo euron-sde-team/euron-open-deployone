@@ -64,11 +64,11 @@ def to_out(
         host=s.host,
         port=s.port,
         username=s.username,
-        key_source=s.key_source,  # type: ignore[arg-type]
+        key_source=s.key_source,
         ssh_public_key=s.ssh_public_key,
         authorize_command=authorize_command(s.ssh_public_key),
         host_key_fingerprint=s.host_key_fingerprint,
-        status=s.status,  # type: ignore[arg-type]
+        status=s.status,
         status_detail=s.status_detail,
         os_name=s.os_name,
         arch=s.arch,
@@ -161,7 +161,9 @@ async def create(
     return s
 
 
-async def update(session: AsyncSession, m: Member, server_id: uuid.UUID, data: ServerUpdate) -> None:
+async def update(
+    session: AsyncSession, m: Member, server_id: uuid.UUID, data: ServerUpdate
+) -> None:
     m.require("admin", "Changing a server")
     repo = ServerRepository(session, m.scope)
     s = await repo.require(server_id)
@@ -187,7 +189,9 @@ async def update(session: AsyncSession, m: Member, server_id: uuid.UUID, data: S
     await session.commit()
 
 
-async def start_setup(container: Container, session: AsyncSession, m: Member, server_id: uuid.UUID) -> None:
+async def start_setup(
+    container: Container, session: AsyncSession, m: Member, server_id: uuid.UUID
+) -> None:
     """Queue the SSH registration (verify, Docker, agent) for the worker."""
     m.require("admin", "Setting up a server")
     s = await ServerRepository(session, m.scope).require(server_id, lock=True)
@@ -253,7 +257,9 @@ async def install_command(
     return InstallCommand(command=f"curl -fsSL {shlex.quote(url)} | sh", expires_at=expires)
 
 
-async def delete(container: Container, session: AsyncSession, m: Member, server_id: uuid.UUID) -> None:
+async def delete(
+    container: Container, session: AsyncSession, m: Member, server_id: uuid.UUID
+) -> None:
     m.require("admin", "Removing a server")
     repo = ServerRepository(session, m.scope)
     s = await repo.require(server_id)
@@ -294,10 +300,9 @@ async def health(
             await session.commit()
     return ServerHealth(
         server_id=s.id,
-        status=s.status,  # type: ignore[arg-type]
+        status=s.status,
         agent_online=online,
         checked_live=checked,
         docker=docker,
         last_seen_at=s.last_seen_at,
     )
-

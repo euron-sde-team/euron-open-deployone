@@ -37,7 +37,12 @@ from deployone.confirmations.payload import describe, digest_of, load_for
 from deployone.confirmations.schemas import ConfirmationCreate, ConfirmationOut
 from deployone.core import metrics, queue
 from deployone.core.container import Container
-from deployone.core.errors import ConflictError, GoneError, PermissionDeniedError, UnprocessableError
+from deployone.core.errors import (
+    ConflictError,
+    GoneError,
+    PermissionDeniedError,
+    UnprocessableError,
+)
 from deployone.core.schemas import decode_cursor, encode_cursor
 from deployone.core.scope import ScopedRepository
 from deployone.core.security import constant_time_equals, new_confirmation_token, token_hash
@@ -54,8 +59,8 @@ class ConfirmationRepository(ScopedRepository[Confirmation]):
 def to_out(c: Confirmation, viewer: uuid.UUID | None = None) -> ConfirmationOut:
     return ConfirmationOut(
         id=c.id,
-        kind=c.kind,  # type: ignore[arg-type]
-        status=c.status,  # type: ignore[arg-type]
+        kind=c.kind,
+        status=c.status,
         project_id=c.project_id,
         environment_id=c.environment_id,
         build_id=c.build_id,
@@ -75,7 +80,9 @@ def to_out(c: Confirmation, viewer: uuid.UUID | None = None) -> ConfirmationOut:
     )
 
 
-async def create(container: Container, session: AsyncSession, m: Member, data: ConfirmationCreate) -> tuple[Confirmation, str]:
+async def create(
+    container: Container, session: AsyncSession, m: Member, data: ConfirmationCreate
+) -> tuple[Confirmation, str]:
     env = await EnvironmentRepository(session, m.scope).require(data.environment_id)
     if env.kind != "production":
         raise UnprocessableError(
@@ -85,17 +92,28 @@ async def create(container: Container, session: AsyncSession, m: Member, data: C
     m.require("admin", "Preparing a production release")
     if data.kind == "deploy":
         if data.build_id is None:
-            raise UnprocessableError("A production deploy names the build to release (build_id)", code="build_required")
+            raise UnprocessableError(
+                "A production deploy names the build to release (build_id)", code="build_required"
+            )
         build, rollback_of = await load_for(session, m.scope, data.build_id, None)
     else:
         if data.deployment_id is None:
-            raise UnprocessableError("A production rollback names the release to restore (deployment_id)", code="deployment_required")
-        target = await deployments.DeploymentRepository(session, m.scope).require(data.deployment_id)
+            raise UnprocessableError(
+                "A production rollback names the release to restore (deployment_id)",
+                code="deployment_required",
+            )
+        target = await deployments.DeploymentRepository(session, m.scope).require(
+            data.deployment_id
+        )
         if target.environment_id != env.id:
-            raise UnprocessableError("That release belongs to another environment", code="not_a_previous_release")
+            raise UnprocessableError(
+                "That release belongs to another environment", code="not_a_previous_release"
+            )
         await deployments.rollback_target(session, m.scope, target)
         build, rollback_of = await load_for(session, m.scope, target.build_id, target.id)
-    payload, summary = await describe(session, m.scope, kind=data.kind, env=env, build=build, rollback_of=rollback_of)
+    payload, summary = await describe(
+        session, m.scope, kind=data.kind, env=env, build=build, rollback_of=rollback_of
+    )
     digest = digest_of(payload)
     token, hashed = new_confirmation_token()
     now = datetime.now(UTC)
@@ -137,7 +155,12 @@ async def create(container: Container, session: AsyncSession, m: Member, data: C
 
 
 async def begin(
-    container: Container, session: AsyncSession, m: Member, confirmation_id: uuid.UUID, token: str, digest: str
+    container: Container,
+    session: AsyncSession,
+    m: Member,
+    confirmation_id: uuid.UUID,
+    token: str,
+    digest: str,
 ) -> Confirmation:
     """Validate the second step and, in one transaction, mark it executing, write the
     ``*.confirmed`` audit entry and create the production deployment. Row-locked, so a
@@ -165,7 +188,9 @@ async def begin(
         c.status = "expired"
         reject("expired")
         await session.commit()
-        raise GoneError("This confirmation expired. Prepare the release again", code="confirmation_expired")
+        raise GoneError(
+            "This confirmation expired. Prepare the release again", code="confirmation_expired"
+        )
     if c.requested_by != m.user_id:
         reject("different_person")
         await session.commit()
@@ -187,11 +212,15 @@ async def begin(
     if not m.at_least("admin"):
         reject("not_admin")
         await session.commit()
-        raise PermissionDeniedError("You are no longer an admin of this organization", code="insufficient_role")
+        raise PermissionDeniedError(
+            "You are no longer an admin of this organization", code="insufficient_role"
+        )
     env = await EnvironmentRepository(session, m.scope).require(c.environment_id, lock=True)
     build, rollback_of = await load_for(session, m.scope, c.build_id, c.rollback_of_id)
     try:
-        current, _ = await describe(session, m.scope, kind=c.kind, env=env, build=build, rollback_of=rollback_of)
+        current, _ = await describe(
+            session, m.scope, kind=c.kind, env=env, build=build, rollback_of=rollback_of
+        )
         changed = digest_of(current) != c.digest
     except UnprocessableError:
         changed = True
@@ -236,11 +265,23 @@ async def begin(
     return c
 
 
-async def finish(session: AsyncSession, c: Confirmation, *, ok: bool, result: dict[str, Any] | None, error: str | None) -> None:
+async def finish(
+    session: AsyncSession,
+    c: Confirmation,
+    *,
+    ok: bool,
+    result: dict[str, Any] | None,
+    error: str | None,
+) -> None:
     await session.execute(
         update(Confirmation)
         .where(Confirmation.id == c.id, Confirmation.status == "executing")
-        .values(status="executed" if ok else "failed", executed_at=datetime.now(UTC), result=result, error=error)
+        .values(
+            status="executed" if ok else "failed",
+            executed_at=datetime.now(UTC),
+            result=result,
+            error=error,
+        )
     )
     record(
         session,
@@ -262,7 +303,9 @@ async def cancel(session: AsyncSession, m: Member, confirmation_id: uuid.UUID) -
     if c.status != "pending":
         raise ConflictError(f"This confirmation is already {c.status}", code="confirmation_used")
     if c.requested_by != m.user_id and not m.at_least("admin"):
-        raise PermissionDeniedError("Only its author or an admin can cancel it", code="not_your_confirmation")
+        raise PermissionDeniedError(
+            "Only its author or an admin can cancel it", code="not_your_confirmation"
+        )
     c.status = "cancelled"
     c.decided_at = datetime.now(UTC)
     record(
@@ -292,11 +335,20 @@ async def list_page(
         try:
             at_dt, last_id = datetime.fromisoformat(at), uuid.UUID(last)
             stmt = stmt.where(
-                (Confirmation.created_at < at_dt) | ((Confirmation.created_at == at_dt) & (Confirmation.id < last_id))
+                (Confirmation.created_at < at_dt)
+                | ((Confirmation.created_at == at_dt) & (Confirmation.id < last_id))
             )
         except ValueError:
             pass
-    rows = list((await session.scalars(stmt.order_by(Confirmation.created_at.desc(), Confirmation.id.desc()).limit(limit + 1))).all())
+    rows = list(
+        (
+            await session.scalars(
+                stmt.order_by(Confirmation.created_at.desc(), Confirmation.id.desc()).limit(
+                    limit + 1
+                )
+            )
+        ).all()
+    )
     nxt = None
     if len(rows) > limit:
         last_c = rows[limit - 1]

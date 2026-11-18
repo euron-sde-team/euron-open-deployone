@@ -26,7 +26,11 @@ from deployone.projects.service import EnvironmentRepository, ProjectRepository
 router = APIRouter(tags=["deployments"])
 
 
-@router.get("/api/v1/deployments", response_model=Page[DeploymentOut], summary="Deployment history, newest first")
+@router.get(
+    "/api/v1/deployments",
+    response_model=Page[DeploymentOut],
+    summary="Deployment history, newest first",
+)
 async def list_deployments(
     org_id: uuid.UUID,
     caller: CallerDep,
@@ -38,7 +42,13 @@ async def list_deployments(
 ) -> Page[DeploymentOut]:
     m = await caller.in_org(org_id)
     items, nxt = await service.list_page(
-        caller.session, m, project_id=project_id, environment_id=environment_id, status=status, cursor=cursor, limit=limit
+        caller.session,
+        m,
+        project_id=project_id,
+        environment_id=environment_id,
+        status=status,
+        cursor=cursor,
+        limit=limit,
     )
     return Page[DeploymentOut](items=items, next_cursor=nxt)
 
@@ -50,13 +60,21 @@ async def list_deployments(
     summary="Deploy to a development or staging environment (deployers). Production answers 409 "
     "confirmation_required: use /api/v1/confirmations",
 )
-async def create_deployment(body: DeployRequest, caller: CallerDep, container: ContainerDep) -> DeploymentDetail:
+async def create_deployment(
+    body: DeployRequest, caller: CallerDep, container: ContainerDep
+) -> DeploymentDetail:
     m = await caller.for_row(Environment, body.environment_id)
-    d = await service.request(container, caller.session, m, body.environment_id, ref=body.ref, build_id=body.build_id)
+    d = await service.request(
+        container, caller.session, m, body.environment_id, ref=body.ref, build_id=body.build_id
+    )
     return await service.detail(caller.session, m.scope, d.id)
 
 
-@router.get("/api/v1/deployments/{deployment_id}", response_model=DeploymentDetail, summary="One deployment with its steps")
+@router.get(
+    "/api/v1/deployments/{deployment_id}",
+    response_model=DeploymentDetail,
+    summary="One deployment with its steps",
+)
 async def get_deployment(deployment_id: uuid.UUID, caller: CallerDep) -> DeploymentDetail:
     m = await caller.for_row(Deployment, deployment_id)
     return await service.detail(caller.session, m.scope, deployment_id)
@@ -66,9 +84,13 @@ async def get_deployment(deployment_id: uuid.UUID, caller: CallerDep) -> Deploym
     "/api/v1/deployments/{deployment_id}/rollback",
     response_model=DeploymentDetail,
     status_code=202,
-    summary="Restore this earlier release (deployers; production answers 409 confirmation_required)",
+    summary=(
+        "Restore this earlier release (deployers; production answers 409 confirmation_required)"
+    ),
 )
-async def rollback(deployment_id: uuid.UUID, caller: CallerDep, container: ContainerDep) -> DeploymentDetail:
+async def rollback(
+    deployment_id: uuid.UUID, caller: CallerDep, container: ContainerDep
+) -> DeploymentDetail:
     m = await caller.for_row(Deployment, deployment_id)
     d = await service.rollback(container, caller.session, m, deployment_id)
     return await service.detail(caller.session, m.scope, d.id)
@@ -85,7 +107,12 @@ async def list_builds(
     return await service.builds_page(caller.session, m, project_id, limit)
 
 
-@router.post("/api/v1/builds", response_model=BuildOut, status_code=202, summary="Build a commit without deploying it (deployers)")
+@router.post(
+    "/api/v1/builds",
+    response_model=BuildOut,
+    status_code=202,
+    summary="Build a commit without deploying it (deployers)",
+)
 async def create_build(body: BuildRequest, caller: CallerDep, container: ContainerDep) -> BuildOut:
     m = await caller.for_row(Project, body.project_id)
     m.require("deployer", "Building")

@@ -10,7 +10,7 @@
 # Host ports (override in .env if they clash with something you already run):
 #   web 6210   api 6230   agent gateway 6235   postgres 6242   redis 6279   floci 6266
 #   registry 6250   build daemon (mutual TLS) 6237   mock GitHub 6252
-#   ACME test CA management 6215   test DNS management 6255
+#   ACME test CA management 6215 (short-lived test CA 6216)   test DNS management 6255
 #   demo server vps-1: ssh 6222, http 6280, https 6243
 #   test server vps-test (profile "test"): ssh 6223, http 6281, https 6244
 #
@@ -206,6 +206,8 @@ services:
     environment:
       PEBBLE_VA_NOSLEEP: "1"
       PEBBLE_WFE_NONCEREJECT: "0"
+    ports:
+      - "127.0.0.1:${DEPLOYONE_ACME_SHORT_PORT:-6216}:15000"
     volumes:
       - ./acme/pebble-short-config.json:/etc/pebble/config.json:ro
     depends_on:

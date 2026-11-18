@@ -48,17 +48,26 @@ async def describe(
     rollback_of: Deployment | None,
 ) -> tuple[dict[str, Any], str]:
     if build.status != "succeeded" or not build.image_ref or not build.image_digest:
-        raise UnprocessableError("Only a successful build can be released", code="build_not_releasable")
+        raise UnprocessableError(
+            "Only a successful build can be released", code="build_not_releasable"
+        )
     if build.project_id != env.project_id:
-        raise UnprocessableError("That build belongs to another project", code="build_not_releasable")
-    project = await session.scalar(select(Project).where(Project.id == env.project_id, Project.org_id == scope.org_id))
-    server = await session.scalar(select(Server).where(Server.id == env.server_id, Server.org_id == scope.org_id))
+        raise UnprocessableError(
+            "That build belongs to another project", code="build_not_releasable"
+        )
+    project = await session.scalar(
+        select(Project).where(Project.id == env.project_id, Project.org_id == scope.org_id)
+    )
+    server = await session.scalar(
+        select(Server).where(Server.id == env.server_id, Server.org_id == scope.org_id)
+    )
     assert project is not None and server is not None
     rows = list(
         (
             await session.scalars(
                 select(EnvironmentVariable).where(
-                    EnvironmentVariable.org_id == scope.org_id, EnvironmentVariable.environment_id == env.id
+                    EnvironmentVariable.org_id == scope.org_id,
+                    EnvironmentVariable.environment_id == env.id,
                 )
             )
         ).all()
@@ -66,7 +75,9 @@ async def describe(
     domains = sorted(
         (
             await session.scalars(
-                select(Domain.hostname).where(Domain.org_id == scope.org_id, Domain.environment_id == env.id)
+                select(Domain.hostname).where(
+                    Domain.org_id == scope.org_id, Domain.environment_id == env.id
+                )
             )
         ).all()
     )
@@ -76,7 +87,9 @@ async def describe(
             await session.execute(
                 select(Deployment, Build)
                 .join(Build, Build.id == Deployment.build_id)
-                .where(Deployment.id == env.current_deployment_id, Deployment.org_id == scope.org_id)
+                .where(
+                    Deployment.id == env.current_deployment_id, Deployment.org_id == scope.org_id
+                )
             )
         ).first()
         if row is not None:
@@ -95,7 +108,11 @@ async def describe(
         "server": {"id": str(server.id), "name": server.name, "host": server.host},
         "image": {"repository": repository, "tag": tag, "digest": build.image_digest},
         "build": {"id": str(build.id), "number": build.number},
-        "commit": {"sha": build.commit_sha, "branch": build.branch, "message": build.commit_message[:300]},
+        "commit": {
+            "sha": build.commit_sha,
+            "branch": build.branch,
+            "message": build.commit_message[:300],
+        },
         "release": {"container_port": env.container_port, "health_path": env.health_path},
         "domains": ([env.hostname] if env.hostname else []) + list(domains),
         "configuration": {
@@ -104,7 +121,9 @@ async def describe(
             "version": config_version(rows),
         },
         "replaces": current,
-        "restores": {"deployment_id": str(rollback_of.id), "number": rollback_of.number} if rollback_of else None,
+        "restores": {"deployment_id": str(rollback_of.id), "number": rollback_of.number}
+        if rollback_of
+        else None,
     }
     verb = "Roll back" if kind == "rollback" else "Deploy"
     summary = (
@@ -117,12 +136,16 @@ async def describe(
 async def load_for(
     session: AsyncSession, scope: OrgScope, build_id: uuid.UUID, rollback_of_id: uuid.UUID | None
 ) -> tuple[Build, Deployment | None]:
-    build = await session.scalar(select(Build).where(Build.id == build_id, Build.org_id == scope.org_id))
+    build = await session.scalar(
+        select(Build).where(Build.id == build_id, Build.org_id == scope.org_id)
+    )
     if build is None:
         raise UnprocessableError("That build does not exist", code="build_not_releasable")
     rollback_of = None
     if rollback_of_id:
         rollback_of = await session.scalar(
-            select(Deployment).where(Deployment.id == rollback_of_id, Deployment.org_id == scope.org_id)
+            select(Deployment).where(
+                Deployment.id == rollback_of_id, Deployment.org_id == scope.org_id
+            )
         )
     return build, rollback_of

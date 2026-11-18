@@ -3,6 +3,7 @@ project to a repository, with a push webhook DeployOne creates and signs."""
 
 from __future__ import annotations
 
+import contextlib
 import secrets
 import uuid
 
@@ -51,7 +52,11 @@ async def token_for(container: Container, session: AsyncSession, scope: OrgScope
 
 
 async def client_for(container: Container, session: AsyncSession, scope: OrgScope) -> GitHubClient:
-    return GitHubClient(container.http, container.settings.github_api_url, await token_for(container, session, scope))
+    return GitHubClient(
+        container.http,
+        container.settings.github_api_url,
+        await token_for(container, session, scope),
+    )
 
 
 async def connection_out(container: Container, session: AsyncSession, m: Member) -> ConnectionOut:
@@ -75,7 +80,15 @@ async def connect(container: Container, session: AsyncSession, m: Member, token:
     c.token_sealed = await container.sealer.seal(token, token_context(c))
     c.token_hint = token[-4:]
     c.created_by = m.user_id
-    record(session, m.actor, "github.connected", target_type="organization", target_id=m.org_id, org_id=m.org_id, login=login)
+    record(
+        session,
+        m.actor,
+        "github.connected",
+        target_type="organization",
+        target_id=m.org_id,
+        org_id=m.org_id,
+        login=login,
+    )
     await session.commit()
     await cache_delete(container.kv, f"gh:repos:{m.org_id}", "github")
 
@@ -86,7 +99,14 @@ async def disconnect(container: Container, session: AsyncSession, m: Member) -> 
     c = await repo.current()
     if c is not None:
         await repo.delete(c)
-        record(session, m.actor, "github.disconnected", target_type="organization", target_id=m.org_id, org_id=m.org_id)
+        record(
+            session,
+            m.actor,
+            "github.disconnected",
+            target_type="organization",
+            target_id=m.org_id,
+            org_id=m.org_id,
+        )
         await session.commit()
     await cache_delete(container.kv, f"gh:repos:{m.org_id}", "github")
 
@@ -123,18 +143,27 @@ async def list_repos(container: Container, session: AsyncSession, m: Member) -> 
     return repos
 
 
-async def branches(container: Container, session: AsyncSession, m: Member, full_name: str) -> list[str]:
+async def branches(
+    container: Container, session: AsyncSession, m: Member, full_name: str
+) -> list[str]:
     return await (await client_for(container, session, m.scope)).branches(full_name)
 
 
 async def connect_repository(
-    container: Container, session: AsyncSession, m: Member, project_id: uuid.UUID, data: RepositoryConnect
+    container: Container,
+    session: AsyncSession,
+    m: Member,
+    project_id: uuid.UUID,
+    data: RepositoryConnect,
 ) -> Repository:
     m.require("admin", "Connecting a repository")
     project = await ProjectRepository(session, m.scope).require(project_id)
     repos = RepositoryRepository(session, m.scope)
     if await repos.for_project(project.id):
-        raise ConflictError("This project already has a repository. Disconnect it first", code="repository_connected")
+        raise ConflictError(
+            "This project already has a repository. Disconnect it first",
+            code="repository_connected",
+        )
     client = await client_for(container, session, m.scope)
     gh = await client.repo(data.full_name)
     secret = secrets.token_urlsafe(32)
@@ -155,7 +184,9 @@ async def connect_repository(
     )
     r.webhook_secret_sealed = await container.sealer.seal(secret, webhook_context(r))
     try:
-        r.webhook_id = await client.create_hook(gh.full_name, container.settings.webhook_url, secret)
+        r.webhook_id = await client.create_hook(
+            gh.full_name, container.settings.webhook_url, secret
+        )
     except AppError as exc:
         # The repository still builds and deploys by hand; pushes just do not trigger it.
         r.webhook_error = exc.message
@@ -174,17 +205,20 @@ async def connect_repository(
     return r
 
 
-async def disconnect_repository(container: Container, session: AsyncSession, m: Member, project_id: uuid.UUID) -> None:
+async def disconnect_repository(
+    container: Container, session: AsyncSession, m: Member, project_id: uuid.UUID
+) -> None:
     m.require("admin", "Disconnecting a repository")
     repos = RepositoryRepository(session, m.scope)
     r = await repos.for_project(project_id)
     if r is None:
         return
     if r.webhook_id:
-        try:
-            await (await client_for(container, session, m.scope)).delete_hook(r.full_name, r.webhook_id)
-        except AppError:
-            pass  # the hook may already be gone on GitHub; the secret dies with the row anyway
+        # The hook may already be gone on GitHub; its secret dies with the row anyway.
+        with contextlib.suppress(AppError):
+            await (await client_for(container, session, m.scope)).delete_hook(
+                r.full_name, r.webhook_id
+            )
     record(
         session,
         m.actor,

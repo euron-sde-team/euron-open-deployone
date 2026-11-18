@@ -22,7 +22,7 @@ import gzip
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal, cast
 
 from redis.asyncio import Redis
 
@@ -103,16 +103,26 @@ async def is_done(redis: Redis, kind: LogKind, id_: object) -> bool:
 
 
 async def history(redis: Redis, kind: LogKind, id_: object, limit: int = 5_000) -> list[LogLine]:
-    entries = await redis.xrange(key(kind, id_), count=limit)
+    entries = cast(
+        list[tuple[bytes, dict[bytes, bytes]]], await redis.xrange(key(kind, id_), count=limit)
+    )
     return [_decode(eid, fields) for eid, fields in entries]
 
 
 async def follow(
-    redis: Redis, kind: LogKind, id_: object, after: str, block_ms: int | None = 5_000, count: int = 500
+    redis: Redis,
+    kind: LogKind,
+    id_: object,
+    after: str,
+    block_ms: int | None = 5_000,
+    count: int = 500,
 ) -> list[LogLine]:
     """Lines after ``after`` (an entry id, ``0-0`` for the start), waiting up to
     ``block_ms`` for the first one (``None``: do not wait)."""
-    got = await redis.xread({key(kind, id_): after}, count=count, block=block_ms)
+    got = cast(
+        list[tuple[Any, list[tuple[bytes, dict[bytes, bytes]]]]] | None,
+        await redis.xread({key(kind, id_): after}, count=count, block=block_ms),
+    )
     out: list[LogLine] = []
     for _, entries in got or []:
         out.extend(_decode(eid, fields) for eid, fields in entries)

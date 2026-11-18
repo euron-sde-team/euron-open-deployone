@@ -46,7 +46,9 @@ CONFIRMATIONS = Counter(
 )
 # gateway/router.py
 AGENT_REQUESTS = Counter(
-    "deployone_agent_requests_total", "Agent gateway calls by endpoint and outcome", ["endpoint", "outcome"]
+    "deployone_agent_requests_total",
+    "Agent gateway calls by endpoint and outcome",
+    ["endpoint", "outcome"],
 )
 AGENT_JOBS = Counter(
     "deployone_agent_jobs_total", "Operations sent to server agents", ["op", "outcome"]
@@ -64,7 +66,9 @@ LOG_REDACTIONS = Counter(
     "deployone_log_redactions_total", "Secret values replaced in streamed log lines", ["kind"]
 )
 # servers/setup.py
-SERVER_SETUPS = Counter("deployone_server_setups_total", "Server registrations over SSH", ["outcome"])
+SERVER_SETUPS = Counter(
+    "deployone_server_setups_total", "Server registrations over SSH", ["outcome"]
+)
 # github/webhooks.py
 WEBHOOKS = Counter("deployone_webhooks_total", "GitHub webhook deliveries", ["event", "outcome"])
 # domains/service.py

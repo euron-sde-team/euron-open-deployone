@@ -46,7 +46,9 @@ def registry_credentials(settings: Settings) -> RegistryCredentials | None:
     """Push and pull credentials: none (a private network registry), basic, or a fresh ECR
     authorization token (valid 12 hours, fetched per build)."""
     if settings.registry_auth == "basic":
-        return RegistryCredentials(settings.registry_username, settings.registry_password, settings.registry_host)
+        return RegistryCredentials(
+            settings.registry_username, settings.registry_password, settings.registry_host
+        )
     if settings.registry_auth == "ecr":
         data = aws_client(settings, "ecr").get_authorization_token()["authorizationData"][0]
         user, _, password = base64.b64decode(data["authorizationToken"]).decode().partition(":")
@@ -66,7 +68,9 @@ def client(settings: Settings, timeout_s: int) -> docker.DockerClient:
     return docker.DockerClient(base_url=settings.builder_docker_host, tls=tls, timeout=timeout_s)
 
 
-async def stream_in_thread(produce: Callable[[], Iterator[dict[str, Any]]]) -> AsyncIterator[dict[str, Any]]:
+async def stream_in_thread(
+    produce: Callable[[], Iterator[dict[str, Any]]],
+) -> AsyncIterator[dict[str, Any]]:
     """Run a blocking docker-py generator on a thread and yield its chunks as they arrive."""
     loop = asyncio.get_running_loop()
     q: asyncio.Queue[tuple[str, Any]] = asyncio.Queue(maxsize=2_000)
@@ -75,7 +79,7 @@ async def stream_in_thread(produce: Callable[[], Iterator[dict[str, Any]]]) -> A
         try:
             for chunk in produce():
                 asyncio.run_coroutine_threadsafe(q.put(("chunk", chunk)), loop).result()
-        except BaseException as exc:  # noqa: BLE001 forwarded to the awaiting coroutine
+        except BaseException as exc:
             asyncio.run_coroutine_threadsafe(q.put(("error", exc)), loop).result()
         else:
             asyncio.run_coroutine_threadsafe(q.put(("end", None)), loop).result()
@@ -111,8 +115,9 @@ async def build_and_push(
     api = client(settings, settings.build_timeout_s).api
     creds = registry_credentials(settings)
     try:
+
         def build() -> Iterator[dict[str, Any]]:
-            return api.build(  # type: ignore[no-any-return]
+            return api.build(
                 path=str(context_dir),
                 dockerfile=dockerfile,
                 tag=f"{repository}:{tag}",
@@ -130,7 +135,10 @@ async def build_and_push(
                 if "stream" in chunk:
                     await on_lines(_lines(str(chunk["stream"])), "stdout")
                 if "status" in chunk:
-                    await on_lines([f"{chunk.get('status')} {chunk.get('progress', '') or ''}".strip()], "stdout")
+                    await on_lines(
+                        [f"{chunk.get('status')} {chunk.get('progress', '') or ''}".strip()],
+                        "stdout",
+                    )
                 if "error" in chunk:
                     detail = str(chunk.get("error") or "")
                     await on_lines(_lines(detail), "stderr")
@@ -140,7 +148,10 @@ async def build_and_push(
                     image_id = aux["ID"]
         if image_id is None:
             raise BuildFailedError("docker build finished without producing an image", "build")
-        await on_lines([f"Built {repository}:{tag} ({str(image_id)[:19]})", f"Pushing {repository}:{tag}"], "system")
+        await on_lines(
+            [f"Built {repository}:{tag} ({str(image_id)[:19]})", f"Pushing {repository}:{tag}"],
+            "system",
+        )
 
         def push() -> Iterator[dict[str, Any]]:
             return api.push(  # type: ignore[no-any-return]
@@ -158,7 +169,11 @@ async def build_and_push(
                     detail = str(chunk.get("error") or "")
                     await on_lines(_lines(detail), "stderr")
                     raise BuildFailedError(f"docker push failed: {detail.strip()[:500]}", "push")
-                if chunk.get("status") and chunk.get("status") not in ("Preparing", "Waiting", "Pushing"):
+                if chunk.get("status") and chunk.get("status") not in (
+                    "Preparing",
+                    "Waiting",
+                    "Pushing",
+                ):
                     ident = chunk.get("id")
                     await on_lines([f"{ident + ': ' if ident else ''}{chunk['status']}"], "stdout")
                 aux = chunk.get("aux") or {}
@@ -168,7 +183,9 @@ async def build_and_push(
             raise BuildFailedError("docker push finished without reporting a digest", "push")
         return digest
     except TimeoutError as exc:
-        raise BuildFailedError(f"The build did not finish within {settings.build_timeout_s}s", "timeout") from exc
+        raise BuildFailedError(
+            f"The build did not finish within {settings.build_timeout_s}s", "timeout"
+        ) from exc
     except docker.errors.DockerException as exc:
         raise BuildFailedError(f"The build daemon refused the build: {exc}", "builder") from exc
     finally:

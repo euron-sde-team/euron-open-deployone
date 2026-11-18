@@ -91,7 +91,7 @@ async def list_for(session: AsyncSession, user: User) -> list[OrgOut]:
             id=o.id,
             name=o.name,
             slug=o.slug,
-            role=role,  # type: ignore[arg-type]
+            role=role,
             members=members.get(o.id, 0),
             servers=servers.get(o.id, 0),
             projects=projects.get(o.id, 0),
@@ -201,7 +201,11 @@ async def update_member(
     user = await session.get(User, user_id)
     if membership is None or user is None:
         raise NotFoundError("Member not found")
-    if membership.role == "admin" and role != "admin" and await _admin_count(session, m.org_id) <= 1:
+    if (
+        membership.role == "admin"
+        and role != "admin"
+        and await _admin_count(session, m.org_id) <= 1
+    ):
         raise ConflictError("An organization needs at least one admin", code="last_admin")
     membership.role = role
     record(

@@ -36,7 +36,7 @@ class CommitInfo:
 def _env(askpass: Path | None, token: str | None) -> dict[str, str]:
     env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-        "HOME": str(askpass.parent if askpass else "/tmp"),
+        "HOME": str(askpass.parent if askpass else "/tmp"),  # noqa: S108 git needs a HOME; nothing is written
         "GIT_TERMINAL_PROMPT": "0",
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_CONFIG_GLOBAL": "/dev/null",
@@ -90,14 +90,27 @@ async def clone(
     askpass: Path | None = None
     if token:
         askpass = dest.parent / f".askpass-{dest.name}"
-        askpass.write_text('#!/bin/sh\ncase "$1" in Username*) echo x-access-token ;; *) echo "$D1_GIT_TOKEN" ;; esac\n')
+        askpass.write_text(
+            '#!/bin/sh\ncase "$1" in Username*) echo x-access-token ;; *) echo "$D1_GIT_TOKEN" ;; '
+            "esac\n"
+        )
         askpass.chmod(stat.S_IRWXU)
     env = _env(askpass, token)
     lines: list[str] = []
     try:
         try:
             out = await _git(
-                ["clone", "--depth", "50", "--single-branch", "--branch", branch, "--", url, str(dest)],
+                [
+                    "clone",
+                    "--depth",
+                    "50",
+                    "--single-branch",
+                    "--branch",
+                    branch,
+                    "--",
+                    url,
+                    str(dest),
+                ],
                 cwd=dest.parent,
                 env=env,
                 timeout_s=timeout_s,
@@ -115,13 +128,23 @@ async def clone(
         lines += out.splitlines()
         if sha:
             try:
-                await _git(["checkout", "--quiet", "--detach", sha], cwd=dest, env=env, timeout_s=60)
+                await _git(
+                    ["checkout", "--quiet", "--detach", sha], cwd=dest, env=env, timeout_s=60
+                )
             except GitError:
-                lines += (await _git(["fetch", "--unshallow", "origin"], cwd=dest, env=env, timeout_s=timeout_s)).splitlines()
-                await _git(["checkout", "--quiet", "--detach", sha], cwd=dest, env=env, timeout_s=60)
-        info = await _git(["log", "-1", "--format=%H%x00%an%x00%s"], cwd=dest, env=env, timeout_s=30)
+                lines += (
+                    await _git(
+                        ["fetch", "--unshallow", "origin"], cwd=dest, env=env, timeout_s=timeout_s
+                    )
+                ).splitlines()
+                await _git(
+                    ["checkout", "--quiet", "--detach", sha], cwd=dest, env=env, timeout_s=60
+                )
+        info = await _git(
+            ["log", "-1", "--format=%H%x00%an%x00%s"], cwd=dest, env=env, timeout_s=30
+        )
     finally:
         if askpass is not None:
             askpass.unlink(missing_ok=True)
-    full, author, subject = (info.strip().split("\x00") + ["", ""])[:3]
+    full, author, subject = ([*info.strip().split("\x00"), "", ""])[:3]
     return CommitInfo(sha=full, message=subject, author=author), lines

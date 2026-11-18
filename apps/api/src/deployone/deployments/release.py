@@ -95,7 +95,9 @@ def container_name(project_slug: str, env_name: str, number: int) -> str:
 
 
 class Release:
-    def __init__(self, container: Container, scope: OrgScope, deployment_id: uuid.UUID, worker: str) -> None:
+    def __init__(
+        self, container: Container, scope: OrgScope, deployment_id: uuid.UUID, worker: str
+    ) -> None:
         self.c = container
         self.scope = scope
         self.id = deployment_id
@@ -115,9 +117,25 @@ class Release:
             ttl_s=self.c.settings.log_stream_ttl_s,
         )
 
-    async def op(self, server_id: uuid.UUID, op: str, params: dict[str, Any], *, secrets: dict[str, Any] | None = None, timeout_s: float = 120, stage: str) -> dict[str, Any]:
+    async def op(
+        self,
+        server_id: uuid.UUID,
+        op: str,
+        params: dict[str, Any],
+        *,
+        secrets: dict[str, Any] | None = None,
+        timeout_s: float = 120,
+        stage: str,
+    ) -> dict[str, Any]:
         result = await agents.run(
-            self.c, self.scope, server_id, op, params, secrets=secrets, deployment_id=self.id, timeout_s=timeout_s
+            self.c,
+            self.scope,
+            server_id,
+            op,
+            params,
+            secrets=secrets,
+            deployment_id=self.id,
+            timeout_s=timeout_s,
         )
         if not result.ok:
             detail = result.result.get("logs") if isinstance(result.result, dict) else None
@@ -130,7 +148,9 @@ class Release:
     async def _set(self, **values: object) -> None:
         async with self.c.db.sessionmaker() as session:
             await session.execute(
-                update(Deployment).where(Deployment.id == self.id, Deployment.org_id == self.scope.org_id).values(**values)
+                update(Deployment)
+                .where(Deployment.id == self.id, Deployment.org_id == self.scope.org_id)
+                .values(**values)
             )
             await session.commit()
 
@@ -169,10 +189,18 @@ class Release:
             confirmation_id = d.confirmation_id
             config = await resolve(self.c, session, self.scope, env.id)
             hosts = ([hostname] if hostname else []) + list(
-                (await session.scalars(select(Domain.hostname).where(Domain.org_id == self.scope.org_id, Domain.environment_id == env.id).order_by(Domain.hostname))).all()
+                (
+                    await session.scalars(
+                        select(Domain.hostname)
+                        .where(Domain.org_id == self.scope.org_id, Domain.environment_id == env.id)
+                        .order_by(Domain.hostname)
+                    )
+                ).all()
             )
             previous = await session.get(Deployment, previous_id) if previous_id else None
-            prev_name, prev_port = (previous.container_name, previous.host_port) if previous else (None, None)
+            prev_name, prev_port = (
+                (previous.container_name, previous.host_port) if previous else (None, None)
+            )
             await session.commit()
         self.redactor = Redactor(config.secrets)
         outcome, error, stage = "failed", None, None
@@ -180,12 +208,16 @@ class Release:
         try:
             b = await self._ensure_build(build_id)
             await self._set(status="releasing")
-            await self.say(f"==> Releasing build #{b.number} ({(b.commit_sha or '')[:12]}) of {project_name} to {env_name}")
+            await self.say(
+                f"==> Releasing build #{b.number} ({(b.commit_sha or '')[:12]}) of {project_name} "
+                f"to {env_name}"
+            )
             async with self.c.db.sessionmaker() as session:
                 server = await session.get(Server, server_id)
             if server is None or server.status != "ready":
                 raise ReleaseFailedError(
-                    f"The server {server.name if server else ''} is {server.status if server else 'gone'}; it must be ready",
+                    f"The server {server.name if server else ''} is "
+                    f"{server.status if server else 'gone'}; it must be ready",
                     "server",
                 )
             image = builds.pull_ref(b)
@@ -195,11 +227,22 @@ class Release:
                 server_id,
                 "image.pull",
                 {"image": image},
-                secrets={"auth": {"server": creds.server, "username": creds.username, "password": creds.password}} if creds else None,
+                secrets={
+                    "auth": {
+                        "server": creds.server,
+                        "username": creds.username,
+                        "password": creds.password,
+                    }
+                }
+                if creds
+                else None,
                 timeout_s=600,
                 stage="pull",
             )
-            await self.say(f"Starting {name} (port {port}, {len(config.plain)} variables, {len(config.secrets)} secrets)")
+            await self.say(
+                f"Starting {name} (port {port}, {len(config.plain)} variables, "
+                f"{len(config.secrets)} secrets)"
+            )
             env_plain = {
                 **config.plain,
                 "DEPLOYONE_ENVIRONMENT": env_name,
@@ -216,50 +259,92 @@ class Release:
                     "deployment_id": str(self.id),
                     "container_port": port,
                     "env": env_plain,
-                    "labels": {"one.deployone.environment": str(env_id), "one.deployone.project": project_slug},
+                    "labels": {
+                        "one.deployone.environment": str(env_id),
+                        "one.deployone.project": project_slug,
+                    },
                 },
                 secrets={"env": config.secrets} if config.secrets else None,
                 timeout_s=120,
                 stage="start",
             )
             host_port = int(run["host_port"])
-            await self._set(container_name=name, container_id=str(run.get("container_id", ""))[:80], host_port=host_port)
-            await self.say(f"Container {str(run.get('container_id', ''))[:12]} listening on 127.0.0.1:{host_port}")
-            await self.say(f"Health check GET {health_path} (up to {self.c.settings.release_health_timeout_s}s)")
+            await self._set(
+                container_name=name,
+                container_id=str(run.get("container_id", ""))[:80],
+                host_port=host_port,
+            )
+            await self.say(
+                f"Container {str(run.get('container_id', ''))[:12]} listening on "
+                f"127.0.0.1:{host_port}"
+            )
+            await self.say(
+                f"Health check GET {health_path} (up to "
+                f"{self.c.settings.release_health_timeout_s}s)"
+            )
             try:
                 health = await self.op(
                     server_id,
                     "container.health",
-                    {"name": name, "host_port": host_port, "path": health_path, "timeout_s": self.c.settings.release_health_timeout_s},
+                    {
+                        "name": name,
+                        "host_port": host_port,
+                        "path": health_path,
+                        "timeout_s": self.c.settings.release_health_timeout_s,
+                    },
                     timeout_s=self.c.settings.release_health_timeout_s + 30,
                     stage="health",
                 )
             except ReleaseFailedError:
-                await self.say(f"Health check failed; removing {name}. The live release keeps serving", "stderr")
+                await self.say(
+                    f"Health check failed; removing {name}. The live release keeps serving",
+                    "stderr",
+                )
                 await self._remove(server_id, name)
                 raise
-            await self.say(f"Healthy: HTTP {health.get('status')} after {health.get('attempts', 1)} attempt(s)")
+            await self.say(
+                f"Healthy: HTTP {health.get('status')} after {health.get('attempts', 1)} attempt(s)"
+            )
             if hosts:
                 await self.say(f"Routing {', '.join(hosts)} to {name}")
                 await self.op(
                     server_id,
                     "proxy.route",
-                    {"route_id": route_id(env_id), "hosts": hosts, "upstream_port": host_port, "tls": True, "proxy": proxy_settings(self.c.settings)},
+                    {
+                        "route_id": route_id(env_id),
+                        "hosts": hosts,
+                        "upstream_port": host_port,
+                        "tls": True,
+                        "proxy": proxy_settings(self.c.settings),
+                    },
                     timeout_s=300,
                     stage="route",
                 )
                 try:
                     probe = await self.op(
-                        server_id, "proxy.probe", {"host": hosts[0], "path": health_path, "scheme": "https"}, timeout_s=60, stage="route"
+                        server_id,
+                        "proxy.probe",
+                        {"host": hosts[0], "path": health_path, "scheme": "https"},
+                        timeout_s=60,
+                        stage="route",
                     )
                 except ReleaseFailedError:
-                    await self.say("The route did not answer through the proxy; restoring the previous route", "stderr")
+                    await self.say(
+                        "The route did not answer through the proxy; restoring the previous route",
+                        "stderr",
+                    )
                     await self._restore_route(server_id, env_id, hosts, prev_port)
                     await self._remove(server_id, name)
                     raise
-                await self.say(f"Live through the proxy: https://{hosts[0]}{health_path} answered HTTP {probe.get('status')}")
+                await self.say(
+                    f"Live through the proxy: https://{hosts[0]}{health_path} answered HTTP "
+                    f"{probe.get('status')}"
+                )
             else:
-                await self.say("No hostname or domain on this environment: attach a domain to reach it from outside")
+                await self.say(
+                    "No hostname or domain on this environment: attach a domain to reach it from "
+                    "outside"
+                )
             outcome = "live"
         except ReleaseFailedError as exc:
             error, stage = exc.message, exc.stage
@@ -269,11 +354,15 @@ class Release:
             error, stage = f"Unexpected error during the release: {type(exc).__name__}", "internal"
             await self.say(error, "stderr")
             await self._remove(server_id, name)
-        await self._finish(outcome, error, stage, env_id, env_kind, kind, previous_id, confirmation_id)
+        await self._finish(
+            outcome, error, stage, env_id, env_kind, kind, previous_id, confirmation_id
+        )
         if outcome == "live" and prev_name and prev_name != name:
             await self.say(f"Stopping the previous release {prev_name}")
             try:
-                await self.op(server_id, "container.stop", {"name": prev_name}, timeout_s=60, stage="cleanup")
+                await self.op(
+                    server_id, "container.stop", {"name": prev_name}, timeout_s=60, stage="cleanup"
+                )
             except ReleaseFailedError as exc:
                 await self.say(f"Could not stop {prev_name}: {exc.message}", "stderr")
             await self._prune(server_id, env_id)
@@ -283,13 +372,17 @@ class Release:
         await queue.wake(self.c.redis, queue.WORKER)
         return outcome
 
-    async def _production_gate(self, session: AsyncSession, d: Deployment, env: Environment) -> str | None:
+    async def _production_gate(
+        self, session: AsyncSession, d: Deployment, env: Environment
+    ) -> str | None:
         if env.kind != "production":
             return None
         if d.confirmation_id is None:
             return "A production release needs a confirmed confirmation; this one has none"
         c = await session.scalar(
-            select(Confirmation).where(Confirmation.id == d.confirmation_id, Confirmation.org_id == self.scope.org_id)
+            select(Confirmation).where(
+                Confirmation.id == d.confirmation_id, Confirmation.org_id == self.scope.org_id
+            )
         )
         if c is None or c.status != "executing":
             return "The confirmation of this production release is not executing"
@@ -304,18 +397,30 @@ class Release:
             await self.say(f"==> Building #{b.number} first (the build log has every line)")
             b = await builds.run(self.c, build_id, self.worker)
         if b.status not in ("succeeded", "failed"):
-            b = await builds.wait_finished(self.c, self.scope, build_id, self.c.settings.build_timeout_s + 60)
+            b = await builds.wait_finished(
+                self.c, self.scope, build_id, self.c.settings.build_timeout_s + 60
+            )
         if b.status != "succeeded":
             raise ReleaseFailedError(b.error or "The build failed", "build")
         return b
 
     async def _remove(self, server_id: uuid.UUID, name: str) -> None:
         try:
-            await agents.run(self.c, self.scope, server_id, "container.remove", {"name": name}, deployment_id=self.id, timeout_s=60)
+            await agents.run(
+                self.c,
+                self.scope,
+                server_id,
+                "container.remove",
+                {"name": name},
+                deployment_id=self.id,
+                timeout_s=60,
+            )
         except Exception:
             log.warning("could not remove a failed container", extra={"container": name})
 
-    async def _restore_route(self, server_id: uuid.UUID, env_id: uuid.UUID, hosts: list[str], prev_port: int | None) -> None:
+    async def _restore_route(
+        self, server_id: uuid.UUID, env_id: uuid.UUID, hosts: list[str], prev_port: int | None
+    ) -> None:
         try:
             if prev_port:
                 await agents.run(
@@ -323,12 +428,26 @@ class Release:
                     self.scope,
                     server_id,
                     "proxy.route",
-                    {"route_id": route_id(env_id), "hosts": hosts, "upstream_port": prev_port, "tls": True, "proxy": proxy_settings(self.c.settings)},
+                    {
+                        "route_id": route_id(env_id),
+                        "hosts": hosts,
+                        "upstream_port": prev_port,
+                        "tls": True,
+                        "proxy": proxy_settings(self.c.settings),
+                    },
                     deployment_id=self.id,
                     timeout_s=120,
                 )
             else:
-                await agents.run(self.c, self.scope, server_id, "proxy.unroute", {"route_id": route_id(env_id)}, deployment_id=self.id, timeout_s=60)
+                await agents.run(
+                    self.c,
+                    self.scope,
+                    server_id,
+                    "proxy.unroute",
+                    {"route_id": route_id(env_id)},
+                    deployment_id=self.id,
+                    timeout_s=60,
+                )
         except Exception:
             log.warning("could not restore the previous route", extra={"environment": str(env_id)})
 
@@ -361,7 +480,11 @@ class Release:
                 env.current_deployment_id = d.id
                 await session.execute(
                     update(Domain)
-                    .where(Domain.org_id == self.scope.org_id, Domain.environment_id == env_id, Domain.status.in_(("pending", "failed")))
+                    .where(
+                        Domain.org_id == self.scope.org_id,
+                        Domain.environment_id == env_id,
+                        Domain.status.in_(("pending", "failed")),
+                    )
                     .values(
                         status="issuing",
                         status_detail="Waiting for the proxy to obtain a certificate",
@@ -429,4 +552,3 @@ async def process(container: Container, deployment_id: uuid.UUID, worker: str) -
     async with container.db.sessionmaker() as session:
         scope = OrgScope(await locate_org(session, Deployment, deployment_id))
     return await Release(container, scope, deployment_id, worker).run()
-

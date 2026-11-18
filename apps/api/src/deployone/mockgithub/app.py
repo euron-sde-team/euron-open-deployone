@@ -92,7 +92,9 @@ class MockGitHub:
 
     def git(self, *args: str, cwd: Path) -> str:
         env = {**GIT_ENV, "PATH": os.environ.get("PATH", "/usr/bin:/bin")}
-        out = subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True, timeout=60)
+        out = subprocess.run(
+            ["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True, timeout=60
+        )
         return out.stdout.strip()
 
     def commit(self, full_name: str, branch: str, message: str, files: dict[str, str]) -> str:
@@ -157,21 +159,29 @@ class MockGitHub:
             "permissions": {"admin": True, "push": True, "pull": True},
         }
 
-    async def deliver(self, full_name: str, branch: str, before: str, after: str, message: str) -> list[dict[str, Any]]:
+    async def deliver(
+        self, full_name: str, branch: str, before: str, after: str, message: str
+    ) -> list[dict[str, Any]]:
         payload = {
             "ref": f"refs/heads/{branch}",
             "before": before,
             "after": after,
             "deleted": False,
             "repository": {"full_name": full_name, "default_branch": "main"},
-            "head_commit": {"id": after, "message": message, "author": {"name": GIT_ENV["GIT_AUTHOR_NAME"]}},
+            "head_commit": {
+                "id": after,
+                "message": message,
+                "author": {"name": GIT_ENV["GIT_AUTHOR_NAME"]},
+            },
             "pusher": {"name": "northwind-ci"},
         }
         body = json.dumps(payload).encode()
         results = []
         async with httpx.AsyncClient(timeout=30) as client:
             for hook in self.state["hooks"].get(full_name, []):
-                sig = "sha256=" + hmac.new(hook["secret"].encode(), body, hashlib.sha256).hexdigest()
+                sig = (
+                    "sha256=" + hmac.new(hook["secret"].encode(), body, hashlib.sha256).hexdigest()
+                )
                 try:
                     resp = await client.post(
                         hook["url"],
@@ -183,19 +193,25 @@ class MockGitHub:
                             "x-hub-signature-256": sig,
                         },
                     )
-                    results.append({"hook": hook["id"], "status": resp.status_code, "body": resp.text[:2000]})
+                    results.append(
+                        {"hook": hook["id"], "status": resp.status_code, "body": resp.text[:2000]}
+                    )
                 except httpx.HTTPError as exc:
                     results.append({"hook": hook["id"], "status": 0, "body": str(exc)})
         return results
 
 
-def create_app(root: str | None = None, public_url: str | None = None, tokens: str | None = None) -> FastAPI:
+def create_app(
+    root: str | None = None, public_url: str | None = None, tokens: str | None = None
+) -> FastAPI:
     mock = MockGitHub(
-        Path(root or os.environ.get("MOCK_GITHUB_DIR", "/tmp/deployone-mockgithub")),  # noqa: S108 local dev tool
+        Path(root or os.environ.get("MOCK_GITHUB_DIR", "/tmp/deployone-mockgithub")),
         public_url or os.environ.get("MOCK_GITHUB_PUBLIC_URL", "http://localhost:6251"),
         {t for t in (tokens or os.environ.get("MOCK_GITHUB_TOKENS", "")).split(",") if t},
     )
-    app = FastAPI(title="DeployOne mock GitHub (local only)", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(
+        title="DeployOne mock GitHub (local only)", docs_url=None, redoc_url=None, openapi_url=None
+    )
     app.state.mock = mock
 
     @app.on_event("startup")
@@ -218,7 +234,7 @@ def create_app(root: str | None = None, public_url: str | None = None, tokens: s
         meta = mock.state["repos"].get(full_name)
         if meta is None or (meta.get("private") and not authed):
             raise HTTPException(404, "Not Found")
-        return meta
+        return dict(meta)
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
@@ -244,15 +260,27 @@ def create_app(root: str | None = None, public_url: str | None = None, tokens: s
     async def branches(owner: str, name: str, request: Request) -> list[dict[str, Any]]:
         full = f"{owner}/{name}"
         visible(full, auth(request, required=False))
-        out = await asyncio.to_thread(mock.git, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads", cwd=mock.bare(full))
-        return [{"name": line.split()[0], "commit": {"sha": line.split()[1]}} for line in out.splitlines() if line]
+        out = await asyncio.to_thread(
+            mock.git,
+            "for-each-ref",
+            "--format=%(refname:short) %(objectname)",
+            "refs/heads",
+            cwd=mock.bare(full),
+        )
+        return [
+            {"name": line.split()[0], "commit": {"sha": line.split()[1]}}
+            for line in out.splitlines()
+            if line
+        ]
 
     @app.get("/repos/{owner}/{name}/commits/{ref}")
     async def commit(owner: str, name: str, ref: str, request: Request) -> dict[str, Any]:
         full = f"{owner}/{name}"
         visible(full, auth(request, required=False))
         try:
-            line = await asyncio.to_thread(mock.git, "log", "-1", "--format=%H%x00%an%x00%s", ref, cwd=mock.bare(full))
+            line = await asyncio.to_thread(
+                mock.git, "log", "-1", "--format=%H%x00%an%x00%s", ref, cwd=mock.bare(full)
+            )
         except subprocess.CalledProcessError as exc:
             raise HTTPException(404, "No commit found") from exc
         sha, author, subject = line.split("\x00")
@@ -263,18 +291,30 @@ def create_app(root: str | None = None, public_url: str | None = None, tokens: s
         full = f"{owner}/{name}"
         visible(full, auth(request, required=True))
         body = await request.json()
-        hook = {"id": len(mock.state["hooks"].get(full, [])) + 1000, "url": body["config"]["url"], "secret": body["config"].get("secret", ""), "events": body.get("events", ["push"])}
+        hook = {
+            "id": len(mock.state["hooks"].get(full, [])) + 1000,
+            "url": body["config"]["url"],
+            "secret": body["config"].get("secret", ""),
+            "events": body.get("events", ["push"]),
+        }
         async with mock.lock:
             mock.state["hooks"].setdefault(full, []).append(hook)
             await asyncio.to_thread(mock.save)
-        return {"id": hook["id"], "active": True, "events": hook["events"], "config": {"url": hook["url"]}}
+        return {
+            "id": hook["id"],
+            "active": True,
+            "events": hook["events"],
+            "config": {"url": hook["url"]},
+        }
 
     @app.delete("/repos/{owner}/{name}/hooks/{hook_id}", status_code=204)
     async def delete_hook(owner: str, name: str, hook_id: int, request: Request) -> JSONResponse:
         full = f"{owner}/{name}"
         visible(full, auth(request, required=True))
         async with mock.lock:
-            mock.state["hooks"][full] = [h for h in mock.state["hooks"].get(full, []) if h["id"] != hook_id]
+            mock.state["hooks"][full] = [
+                h for h in mock.state["hooks"].get(full, []) if h["id"] != hook_id
+            ]
             await asyncio.to_thread(mock.save)
         return JSONResponse(None, status_code=204)
 
@@ -286,7 +326,9 @@ def create_app(root: str | None = None, public_url: str | None = None, tokens: s
             raise HTTPException(404, "Not Found")
         if meta.get("private") and not _basic_token(request, mock.tokens):
             # git only asks for credentials (GIT_ASKPASS) after a 401 with a challenge.
-            raise HTTPException(401, "Authentication required", headers={"WWW-Authenticate": 'Basic realm="GitHub"'})
+            raise HTTPException(
+                401, "Authentication required", headers={"WWW-Authenticate": 'Basic realm="GitHub"'}
+            )
         base = mock.bare(full).resolve()
         target = (base / path).resolve()
         if not target.is_relative_to(base) or not target.is_file():
@@ -296,8 +338,16 @@ def create_app(root: str | None = None, public_url: str | None = None, tokens: s
     @app.post("/_mock/repos", status_code=201)
     async def create_repo(body: RepoIn) -> dict[str, Any]:
         async with mock.lock:
-            sha = await asyncio.to_thread(mock.commit, body.full_name, "main", body.message, body.files)
-            mock.state["repos"][body.full_name] = {"private": body.private, "applied": 1, "pushed_at": datetime.now(UTC).isoformat(), "head": sha, "description": ""}
+            sha = await asyncio.to_thread(
+                mock.commit, body.full_name, "main", body.message, body.files
+            )
+            mock.state["repos"][body.full_name] = {
+                "private": body.private,
+                "applied": 1,
+                "pushed_at": datetime.now(UTC).isoformat(),
+                "head": sha,
+                "description": "",
+            }
             await asyncio.to_thread(mock.save)
         return {"sha": sha, **mock.repo_json(body.full_name)}
 
@@ -308,10 +358,16 @@ def create_app(root: str | None = None, public_url: str | None = None, tokens: s
             if meta is None:
                 raise HTTPException(404, "Not Found")
             before = meta.get("head", "0" * 40)
-            sha = await asyncio.to_thread(mock.commit, body.full_name, body.branch, body.message, body.files)
+            sha = await asyncio.to_thread(
+                mock.commit, body.full_name, body.branch, body.message, body.files
+            )
             meta["head"], meta["pushed_at"] = sha, datetime.now(UTC).isoformat()
             await asyncio.to_thread(mock.save)
-        deliveries = await mock.deliver(body.full_name, body.branch, before, sha, body.message) if body.deliver else []
+        deliveries = (
+            await mock.deliver(body.full_name, body.branch, before, sha, body.message)
+            if body.deliver
+            else []
+        )
         return {"sha": sha, "deliveries": deliveries}
 
     @app.post("/_mock/advance")
@@ -325,7 +381,9 @@ def create_app(root: str | None = None, public_url: str | None = None, tokens: s
         if index >= len(commits):
             raise HTTPException(409, "No more sample commits")
         message, files = commits[index]
-        result = await push(PushIn(full_name=body.full_name, message=message, files=files, deliver=body.deliver))
+        result = await push(
+            PushIn(full_name=body.full_name, message=message, files=files, deliver=body.deliver)
+        )
         async with mock.lock:
             meta["applied"] = index + 1
             await asyncio.to_thread(mock.save)
@@ -333,7 +391,9 @@ def create_app(root: str | None = None, public_url: str | None = None, tokens: s
 
     @app.get("/_mock/hooks")
     async def hooks() -> dict[str, Any]:
-        return {k: [{"id": h["id"], "url": h["url"]} for h in v] for k, v in mock.state["hooks"].items()}
+        return {
+            k: [{"id": h["id"], "url": h["url"]} for h in v] for k, v in mock.state["hooks"].items()
+        }
 
     return app
 

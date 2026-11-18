@@ -109,8 +109,14 @@ SAMPLES: dict[str, list[tuple[str, dict[str, str]]]] = {
     "northwind/storefront": [
         ("Initial storefront", _storefront("1.0.0")),
         ("Add the autumn sale banner", _storefront("1.1.0", "Autumn sale: 20% off everything")),
-        ("Read the catalog from CONFIG_URL", _storefront("1.2.0", "Autumn sale: 20% off everything", STRICT_CONFIG)),
-        ("Fall back to the bundled catalog", _storefront("1.2.1", "Autumn sale: 20% off everything", LENIENT_CONFIG)),
+        (
+            "Read the catalog from CONFIG_URL",
+            _storefront("1.2.0", "Autumn sale: 20% off everything", STRICT_CONFIG),
+        ),
+        (
+            "Fall back to the bundled catalog",
+            _storefront("1.2.1", "Autumn sale: 20% off everything", LENIENT_CONFIG),
+        ),
     ],
     "northwind/status-page": [
         ("Status page", _status("1.0.0", require_json=False, with_json=False)),

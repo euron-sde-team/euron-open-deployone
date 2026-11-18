@@ -40,7 +40,9 @@ def require_edit(m: Member, env: Environment) -> None:
     m.require("admin" if env.kind == "production" else "deployer", f"Changing {env.name} variables")
 
 
-async def list_out(container: Container, session: AsyncSession, scope: OrgScope, env: Environment) -> list[VariableOut]:
+async def list_out(
+    container: Container, session: AsyncSession, scope: OrgScope, env: Environment
+) -> list[VariableOut]:
     out = []
     for v in await VariableRepository(session, scope).for_environment(env.id):
         value = None if v.is_secret else await container.sealer.open(v.value_sealed, context(v))
@@ -68,9 +70,13 @@ async def upsert(
         )
     repo = VariableRepository(session, m.scope)
     existing = await session.scalar(
-        repo.select(EnvironmentVariable.environment_id == env.id, EnvironmentVariable.key == data.key)
+        repo.select(
+            EnvironmentVariable.environment_id == env.id, EnvironmentVariable.key == data.key
+        )
     )
-    v = existing or repo.add(EnvironmentVariable(id=uuid.uuid4(), environment_id=env.id, key=data.key))
+    v = existing or repo.add(
+        EnvironmentVariable(id=uuid.uuid4(), environment_id=env.id, key=data.key)
+    )
     v.is_secret = data.is_secret
     v.build_time = data.build_time and not data.is_secret
     v.value_sealed = await container.sealer.seal(data.value, context(v))
@@ -132,11 +138,15 @@ def config_version(rows: list[EnvironmentVariable]) -> str:
     hashing) a single value: only ids, keys and update times go in."""
     h = hashlib.sha256()
     for v in sorted(rows, key=lambda r: r.key):
-        h.update(f"{v.id}|{v.key}|{v.is_secret}|{v.build_time}|{v.updated_at.isoformat()}\n".encode())
+        h.update(
+            f"{v.id}|{v.key}|{v.is_secret}|{v.build_time}|{v.updated_at.isoformat()}\n".encode()
+        )
     return h.hexdigest()
 
 
-async def resolve(container: Container, session: AsyncSession, scope: OrgScope, environment_id: uuid.UUID) -> ResolvedConfig:
+async def resolve(
+    container: Container, session: AsyncSession, scope: OrgScope, environment_id: uuid.UUID
+) -> ResolvedConfig:
     rows = await VariableRepository(session, scope).for_environment(environment_id)
     plain: dict[str, str] = {}
     secrets: dict[str, str] = {}

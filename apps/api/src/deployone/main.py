@@ -29,7 +29,8 @@ from deployone.logs.router import router as logs_router
 from deployone.orgs.router import router as orgs_router
 from deployone.projects.router import router as projects_router
 from deployone.servers.router import router as servers_router
-from deployone.system.router import health_router, router as system_router
+from deployone.system.router import health_router
+from deployone.system.router import router as system_router
 
 DESCRIPTION = """
 API of Euron Open DeployOne, a self-hosted git-push-to-deploy control plane.

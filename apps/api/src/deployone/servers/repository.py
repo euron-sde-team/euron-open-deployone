@@ -59,7 +59,9 @@ async def agent_by_enrollment(session: AsyncSession, token_hash: str) -> ServerA
     )
 
 
-async def agent_by_secret(session: AsyncSession, agent_id: uuid.UUID, secret_hash: str) -> ServerAgent | None:
+async def agent_by_secret(
+    session: AsyncSession, agent_id: uuid.UUID, secret_hash: str
+) -> ServerAgent | None:
     """Gateway only: the enrolled agent with this id whose secret hashes to this."""
     return await session.scalar(
         select(ServerAgent).where(

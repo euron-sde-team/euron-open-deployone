@@ -131,10 +131,14 @@ async def _run(c: Container) -> None:
             say(f"{ORG} already exists; nothing to do")
             _print_logins(s.demo_password)
             return
-        print("Seeding the Northwind Labs demo (real builds and releases; a few minutes)", flush=True)
+        print(
+            "Seeding the Northwind Labs demo (real builds and releases; a few minutes)", flush=True
+        )
         users: dict[str, User] = {}
         for email, name, _ in PEOPLE:
-            u = User(email=email, name=name, role="user", password_hash=hash_password(s.demo_password))
+            u = User(
+                email=email, name=name, role="user", password_hash=hash_password(s.demo_password)
+            )
             session.add(u)
             users[email] = u
         await session.flush()
@@ -145,7 +149,7 @@ async def _run(c: Container) -> None:
         await session.commit()
         org_id = org.id
         priya = await _member(c, session, PEOPLE[0][0], org_id)
-        daniel = await _member(c, session, PEOPLE[1][0], org_id)
+        await _member(c, session, PEOPLE[1][0], org_id)
 
         say("connecting GitHub")
         await github.connect(c, session, priya, s.demo_github_token)
@@ -181,22 +185,94 @@ async def _run(c: Container) -> None:
     async with c.db.sessionmaker() as session:
         priya = await _member(c, session, PEOPLE[0][0], org_id)
         say("creating projects, environments, variables and domains")
-        shop = await projects.create(session, priya, ProjectCreate(org_id=org_id, name="Storefront", description="The Northwind shop front end"))
-        await github.connect_repository(c, session, priya, shop.id, RepositoryConnect(full_name="northwind/storefront"))
-        shop_staging = await projects.create_environment(session, priya, shop.id, EnvironmentCreate(name="staging", kind="staging", branch="main", server_id=edge, container_port=8080, health_path="/healthz", auto_deploy=True))
-        shop_prod = await projects.create_environment(session, priya, shop.id, EnvironmentCreate(name="production", kind="production", branch="main", server_id=edge, container_port=8080, health_path="/healthz"))
-        status = await projects.create(session, priya, ProjectCreate(org_id=org_id, name="Status page", description="status.northwind.test"))
-        await github.connect_repository(c, session, priya, status.id, RepositoryConnect(full_name="northwind/status-page"))
-        status_staging = await projects.create_environment(session, priya, status.id, EnvironmentCreate(name="staging", kind="staging", branch="main", server_id=edge, container_port=8080, health_path="/healthz", auto_deploy=True))
+        shop = await projects.create(
+            session,
+            priya,
+            ProjectCreate(
+                org_id=org_id, name="Storefront", description="The Northwind shop front end"
+            ),
+        )
+        await github.connect_repository(
+            c, session, priya, shop.id, RepositoryConnect(full_name="northwind/storefront")
+        )
+        shop_staging = await projects.create_environment(
+            session,
+            priya,
+            shop.id,
+            EnvironmentCreate(
+                name="staging",
+                kind="staging",
+                branch="main",
+                server_id=edge,
+                container_port=8080,
+                health_path="/healthz",
+                auto_deploy=True,
+            ),
+        )
+        shop_prod = await projects.create_environment(
+            session,
+            priya,
+            shop.id,
+            EnvironmentCreate(
+                name="production",
+                kind="production",
+                branch="main",
+                server_id=edge,
+                container_port=8080,
+                health_path="/healthz",
+            ),
+        )
+        status_page = await projects.create(
+            session,
+            priya,
+            ProjectCreate(org_id=org_id, name="Status page", description="status.northwind.test"),
+        )
+        await github.connect_repository(
+            c, session, priya, status_page.id, RepositoryConnect(full_name="northwind/status-page")
+        )
+        status_staging = await projects.create_environment(
+            session,
+            priya,
+            status_page.id,
+            EnvironmentCreate(
+                name="staging",
+                kind="staging",
+                branch="main",
+                server_id=edge,
+                container_port=8080,
+                health_path="/healthz",
+                auto_deploy=True,
+            ),
+        )
         for env, values in (
-            (shop_staging, [("APP_GREETING", "Welcome to Northwind (staging)", False), ("PAYMENT_API_KEY", "pk_test_northwind_staging_4f9a2c71", True), ("LOG_LEVEL", "debug", False)]),
-            (shop_prod, [("APP_GREETING", "Welcome to Northwind", False), ("PAYMENT_API_KEY", "pk_live_northwind_8d71e0b3c55a", True), ("LOG_LEVEL", "info", False)]),
+            (
+                shop_staging,
+                [
+                    ("APP_GREETING", "Welcome to Northwind (staging)", False),
+                    ("PAYMENT_API_KEY", "pk_test_northwind_staging_4f9a2c71", True),
+                    ("LOG_LEVEL", "debug", False),
+                ],
+            ),
+            (
+                shop_prod,
+                [
+                    ("APP_GREETING", "Welcome to Northwind", False),
+                    ("PAYMENT_API_KEY", "pk_live_northwind_8d71e0b3c55a", True),
+                    ("LOG_LEVEL", "info", False),
+                ],
+            ),
             (status_staging, [("STATUS_TOKEN", "st_northwind_status_91ab27", True)]),
         ):
             for key, value, secret in values:
-                await variables.upsert(c, session, priya, env, VariableIn(key=key, value=value, is_secret=secret))
+                await variables.upsert(
+                    c, session, priya, env, VariableIn(key=key, value=value, is_secret=secret)
+                )
         await domains.attach(c, session, priya, shop_prod.id, "shop.northwind.test")
-        shop_staging_id, shop_prod_id, status_staging_id = shop_staging.id, shop_prod.id, status_staging.id
+        shop_staging_id, shop_prod_id, status_staging_id = (
+            shop_staging.id,
+            shop_prod.id,
+            status_staging.id,
+        )
 
     async def deploy(email: str, env_id: uuid.UUID) -> uuid.UUID:
         async with c.db.sessionmaker() as session:
@@ -207,7 +283,9 @@ async def _run(c: Container) -> None:
     async def push(full_name: str, env_id: uuid.UUID) -> uuid.UUID:
         started = time.time()
         async with httpx.AsyncClient(timeout=60) as http:
-            resp = await http.post(f"{s.demo_mock_github_url}/_mock/advance", json={"full_name": full_name})
+            resp = await http.post(
+                f"{s.demo_mock_github_url}/_mock/advance", json={"full_name": full_name}
+            )
             resp.raise_for_status()
             say(f"pushed to {full_name}: {resp.json()['message']}")
         return await latest_deployment(c, env_id, started - 1)
@@ -215,7 +293,12 @@ async def _run(c: Container) -> None:
     async def production(build_id: uuid.UUID, *, confirm: bool) -> uuid.UUID | None:
         async with c.db.sessionmaker() as session:
             m = await _member(c, session, PEOPLE[0][0], org_id)
-            conf, token = await confirmations.create(c, session, m, ConfirmationCreate(kind="deploy", environment_id=shop_prod_id, build_id=build_id))
+            conf, token = await confirmations.create(
+                c,
+                session,
+                m,
+                ConfirmationCreate(kind="deploy", environment_id=shop_prod_id, build_id=build_id),
+            )
             say(f"prepared: {conf.summary}")
             if not confirm:
                 return None

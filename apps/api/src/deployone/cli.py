@@ -99,10 +99,17 @@ async def _create_admin(email: str, name: str, password: str) -> None:
                 existing.session_version += 1
                 print(f"updated {email} (admin)")
             else:
-                user = User(email=email.lower(), name=name, role="admin", password_hash=hash_password(password))
+                user = User(
+                    email=email.lower(),
+                    name=name,
+                    role="admin",
+                    password_hash=hash_password(password),
+                )
                 session.add(user)
                 await session.flush()
-                await orgs.create_for(session, user, f"{name}'s organization", Actor(user.id, user.email, "admin"))
+                await orgs.create_for(
+                    session, user, f"{name}'s organization", Actor(user.id, user.email, "admin")
+                )
                 print(f"created {email} (admin)")
             await session.commit()
     finally:
@@ -126,10 +133,18 @@ def _openapi(_: argparse.Namespace) -> None:
     sys.stdout.write(to_yaml(spec()))
 
 
-def _server(sub: argparse._SubParsersAction[argparse.ArgumentParser], name: str, fn: object, help_: str, default_port: int) -> None:
+def _server(
+    sub: argparse._SubParsersAction[argparse.ArgumentParser],
+    name: str,
+    fn: object,
+    help_: str,
+    default_port: int,
+) -> None:
     p = sub.add_parser(name, help=help_)
     p.add_argument("--host", default="0.0.0.0")  # noqa: S104 containers listen on all interfaces
-    p.add_argument("--port", type=int, default=None, help=f"default: PORT for serve, else {default_port}")
+    p.add_argument(
+        "--port", type=int, default=None, help=f"default: PORT for serve, else {default_port}"
+    )
     p.set_defaults(fn=fn, default_port=default_port)
 
 
@@ -148,7 +163,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--email", required=True)
     p.add_argument("--name", default="Admin")
     p.set_defaults(fn=_admin)
-    sub.add_parser("seed", help="the demo organization with real builds and releases (idempotent)").set_defaults(fn=_seed)
+    sub.add_parser(
+        "seed", help="the demo organization with real builds and releases (idempotent)"
+    ).set_defaults(fn=_seed)
     sub.add_parser("openapi", help="print the OpenAPI document as YAML").set_defaults(fn=_openapi)
     return parser
 

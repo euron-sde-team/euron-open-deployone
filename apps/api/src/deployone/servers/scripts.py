@@ -82,7 +82,10 @@ elif command -v rc-service >/dev/null 2>&1 && [ -d /run/openrc ]; then
   if [ "${RESTART:-0}" = 1 ]; then rc-service docker restart; else rc-service docker start; fi
 else
   # No init system (a container, a minimal image): run the daemon in the background.
-  if [ -f /var/run/docker.pid ]; then kill "$(cat /var/run/docker.pid)" 2>/dev/null || true; sleep 2; fi
+  if [ -f /var/run/docker.pid ]; then
+    kill "$(cat /var/run/docker.pid)" 2>/dev/null || true
+    sleep 2
+  fi
   nohup dockerd >/var/log/dockerd.log 2>&1 &
 fi
 i=0

@@ -71,7 +71,9 @@ async def new_deployment(
             environment_id=env.id,
             server_id=env.server_id,
             build_id=build_id,
-            number=await builds.next_number(session, scope, env.project_id, "next_deployment_number"),
+            number=await builds.next_number(
+                session, scope, env.project_id, "next_deployment_number"
+            ),
             kind=kind,
             status="queued",
             trigger=trigger,
@@ -102,7 +104,10 @@ async def request(
     if build_id is not None:
         b = await builds.BuildRepository(session, m.scope).require(build_id)
         if b.project_id != env.project_id or b.status != "succeeded":
-            raise UnprocessableError("Only a successful build of this project can be released", code="build_not_releasable")
+            raise UnprocessableError(
+                "Only a successful build of this project can be released",
+                code="build_not_releasable",
+            )
     else:
         sha = ref if ref and len(ref) >= 7 and all(c in "0123456789abcdef" for c in ref) else None
         b = await builds.create(
@@ -115,7 +120,9 @@ async def request(
             triggered_by=m.user_id,
             environment_id=env.id,
         )
-    d = await new_deployment(session, m.scope, env, b.id, kind="deploy", trigger="manual", actor=m.actor)
+    d = await new_deployment(
+        session, m.scope, env, b.id, kind="deploy", trigger="manual", actor=m.actor
+    )
     record(
         session,
         m.actor,
@@ -133,7 +140,9 @@ async def request(
     return d
 
 
-async def rollback_target(session: AsyncSession, scope: OrgScope, target: Deployment) -> Environment:
+async def rollback_target(
+    session: AsyncSession, scope: OrgScope, target: Deployment
+) -> Environment:
     env = await EnvironmentRepository(session, scope).require(target.environment_id)
     if target.live_at is None or target.status not in ("superseded", "rolled_back"):
         raise UnprocessableError(
@@ -144,14 +153,23 @@ async def rollback_target(session: AsyncSession, scope: OrgScope, target: Deploy
     return env
 
 
-async def rollback(container: Container, session: AsyncSession, m: Member, deployment_id: uuid.UUID) -> Deployment:
+async def rollback(
+    container: Container, session: AsyncSession, m: Member, deployment_id: uuid.UUID
+) -> Deployment:
     """Restore an earlier release of the same environment (acceptance criterion A7)."""
     target = await DeploymentRepository(session, m.scope).require(deployment_id)
     env = await rollback_target(session, m.scope, target)
     refuse_production(env, "Rolling back")
     m.require("deployer", f"Rolling back {env.name}")
     d = await new_deployment(
-        session, m.scope, env, target.build_id, kind="rollback", trigger="manual", actor=m.actor, rollback_of_id=target.id
+        session,
+        m.scope,
+        env,
+        target.build_id,
+        kind="rollback",
+        trigger="manual",
+        actor=m.actor,
+        rollback_of_id=target.id,
     )
     record(
         session,
@@ -170,7 +188,9 @@ async def rollback(container: Container, session: AsyncSession, m: Member, deplo
 
 
 def build_out(b: Build, project: Project | None) -> BuildOut:
-    duration = (b.finished_at - b.started_at).total_seconds() if b.finished_at and b.started_at else None
+    duration = (
+        (b.finished_at - b.started_at).total_seconds() if b.finished_at and b.started_at else None
+    )
     return BuildOut(
         id=b.id,
         project_id=b.project_id,
@@ -180,7 +200,7 @@ def build_out(b: Build, project: Project | None) -> BuildOut:
         commit_sha=b.commit_sha,
         commit_message=b.commit_message,
         commit_author=b.commit_author,
-        status=b.status,  # type: ignore[arg-type]
+        status=b.status,
         image_ref=b.image_ref,
         image_digest=b.image_digest,
         error=b.error,
@@ -193,18 +213,34 @@ def build_out(b: Build, project: Project | None) -> BuildOut:
     )
 
 
-async def outs(session: AsyncSession, scope: OrgScope, rows: list[Deployment]) -> list[DeploymentOut]:
+async def outs(
+    session: AsyncSession, scope: OrgScope, rows: list[Deployment]
+) -> list[DeploymentOut]:
     if not rows:
         return []
     build_ids = {d.build_id for d in rows}
     env_ids = {d.environment_id for d in rows}
-    bs = {b.id: b for b in await builds.BuildRepository(session, scope).all(Build.id.in_(build_ids))}
-    envs = {e.id: e for e in await EnvironmentRepository(session, scope).all(Environment.id.in_(env_ids))}
-    projects = {p.id: p for p in await ProjectRepository(session, scope).all(Project.id.in_({d.project_id for d in rows}))}
+    bs = {
+        b.id: b for b in await builds.BuildRepository(session, scope).all(Build.id.in_(build_ids))
+    }
+    envs = {
+        e.id: e
+        for e in await EnvironmentRepository(session, scope).all(Environment.id.in_(env_ids))
+    }
+    projects = {
+        p.id: p
+        for p in await ProjectRepository(session, scope).all(
+            Project.id.in_({d.project_id for d in rows})
+        )
+    }
     servers = {
         s.id: s
         for s in (
-            await session.scalars(select(Server).where(Server.org_id == scope.org_id, Server.id.in_({d.server_id for d in rows})))
+            await session.scalars(
+                select(Server).where(
+                    Server.org_id == scope.org_id, Server.id.in_({d.server_id for d in rows})
+                )
+            )
         ).all()
     }
     out = []
@@ -223,8 +259,8 @@ async def outs(session: AsyncSession, scope: OrgScope, rows: list[Deployment]) -
                 server_id=d.server_id,
                 server_name=servers[d.server_id].name if d.server_id in servers else "",
                 number=d.number,
-                kind=d.kind,  # type: ignore[arg-type]
-                status=d.status,  # type: ignore[arg-type]
+                kind=d.kind,
+                status=d.status,
                 trigger=d.trigger,
                 build=build_out(bs[d.build_id], projects.get(d.project_id)),
                 confirmation_id=d.confirmation_id,
@@ -236,7 +272,10 @@ async def outs(session: AsyncSession, scope: OrgScope, rows: list[Deployment]) -
                 triggered_by_label=d.triggered_by_label,
                 is_current=bool(e and e.current_deployment_id == d.id),
                 can_rollback_to=bool(
-                    e and d.live_at and d.status in ("superseded", "rolled_back") and e.current_deployment_id != d.id
+                    e
+                    and d.live_at
+                    and d.status in ("superseded", "rolled_back")
+                    and e.current_deployment_id != d.id
                 ),
                 created_at=d.created_at,
                 started_at=d.started_at,
@@ -272,11 +311,18 @@ async def list_page(
         try:
             at_dt, last_id = datetime.fromisoformat(at), uuid.UUID(last)
             stmt = stmt.where(
-                (Deployment.created_at < at_dt) | ((Deployment.created_at == at_dt) & (Deployment.id < last_id))
+                (Deployment.created_at < at_dt)
+                | ((Deployment.created_at == at_dt) & (Deployment.id < last_id))
             )
         except ValueError:
             pass
-    rows = list((await session.scalars(stmt.order_by(Deployment.created_at.desc(), Deployment.id.desc()).limit(limit + 1))).all())
+    rows = list(
+        (
+            await session.scalars(
+                stmt.order_by(Deployment.created_at.desc(), Deployment.id.desc()).limit(limit + 1)
+            )
+        ).all()
+    )
     nxt = None
     if len(rows) > limit:
         last_row = rows[limit - 1]
@@ -284,27 +330,55 @@ async def list_page(
     return await outs(session, m.scope, rows[:limit]), nxt
 
 
-async def detail(session: AsyncSession, scope: OrgScope, deployment_id: uuid.UUID) -> DeploymentDetail:
+async def detail(
+    session: AsyncSession, scope: OrgScope, deployment_id: uuid.UUID
+) -> DeploymentDetail:
     d = await DeploymentRepository(session, scope).require(deployment_id)
     base = (await outs(session, scope, [d]))[0]
     jobs = await recent_for_deployment(session, scope, d.id)
     env = await EnvironmentRepository(session, scope).get(d.environment_id)
     hosts = [env.hostname] if env and env.hostname else []
     hosts += list(
-        (await session.scalars(select(Domain.hostname).where(Domain.org_id == scope.org_id, Domain.environment_id == d.environment_id))).all()
+        (
+            await session.scalars(
+                select(Domain.hostname).where(
+                    Domain.org_id == scope.org_id, Domain.environment_id == d.environment_id
+                )
+            )
+        ).all()
     )
     return DeploymentDetail(
         **base.model_dump(),
-        steps=[StepOut(op=j.op, status=j.status, error=j.error, created_at=j.created_at, finished_at=j.finished_at) for j in jobs],
+        steps=[
+            StepOut(
+                op=j.op,
+                status=j.status,
+                error=j.error,
+                created_at=j.created_at,
+                finished_at=j.finished_at,
+            )
+            for j in jobs
+        ],
         urls=[f"https://{h}" for h in hosts],
     )
 
 
-async def builds_page(session: AsyncSession, m: Member, project_id: uuid.UUID | None, limit: int) -> list[BuildOut]:
+async def builds_page(
+    session: AsyncSession, m: Member, project_id: uuid.UUID | None, limit: int
+) -> list[BuildOut]:
     repo = builds.BuildRepository(session, m.scope)
     stmt = repo.select()
     if project_id:
         stmt = stmt.where(Build.project_id == project_id)
     rows = list((await session.scalars(stmt.order_by(Build.created_at.desc()).limit(limit))).all())
-    projects = {p.id: p for p in await ProjectRepository(session, m.scope).all(Project.id.in_({b.project_id for b in rows}))} if rows else {}
+    projects = (
+        {
+            p.id: p
+            for p in await ProjectRepository(session, m.scope).all(
+                Project.id.in_({b.project_id for b in rows})
+            )
+        }
+        if rows
+        else {}
+    )
     return [build_out(b, projects.get(b.project_id)) for b in rows]

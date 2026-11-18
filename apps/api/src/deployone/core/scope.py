@@ -45,11 +45,11 @@ class ScopedRepository[M]:
         self.session = session
         self.scope = scope
 
-    def select(self, *where: Any) -> Select[tuple[M]]:
-        stmt: Select[tuple[M]] = select(self.model).where(self.model.org_id == self.scope.org_id)
+    def select(self, *where: Any) -> Select[M]:
+        stmt: Select[M] = select(self.model).where(self.model.org_id == self.scope.org_id)
         return stmt.where(*where) if where else stmt
 
-    def count_stmt(self, *where: Any) -> Select[tuple[int]]:
+    def count_stmt(self, *where: Any) -> Select[int]:
         return (
             select(func.count())
             .select_from(self.model)
@@ -60,7 +60,8 @@ class ScopedRepository[M]:
         stmt = self.select(self.model.id == id_)
         if lock:
             stmt = stmt.with_for_update().execution_options(populate_existing=True)
-        return await self.session.scalar(stmt)
+        row: M | None = await self.session.scalar(stmt)
+        return row
 
     async def require(self, id_: uuid.UUID, *, lock: bool = False) -> M:
         row = await self.get(id_, lock=lock)

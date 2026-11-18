@@ -41,13 +41,29 @@ def signature(secret: str, body: bytes) -> str:
     return "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
 
 
-async def handle(container: Container, session: AsyncSession, *, event: str, delivery: str, signature_header: str, body: bytes) -> dict[str, Any]:
+async def handle(
+    container: Container,
+    session: AsyncSession,
+    *,
+    event: str,
+    delivery: str,
+    signature_header: str,
+    body: bytes,
+) -> dict[str, Any]:
     try:
         payload = orjson.loads(body)
     except orjson.JSONDecodeError as exc:
         raise AppError("The body is not JSON", code="invalid_payload") from exc
     full_name = str(((payload.get("repository") or {}).get("full_name")) or "")
-    candidates = list((await session.scalars(select(Repository).where(Repository.full_name == full_name))).all()) if full_name else []
+    candidates = (
+        list(
+            (
+                await session.scalars(select(Repository).where(Repository.full_name == full_name))
+            ).all()
+        )
+        if full_name
+        else []
+    )
     verified: list[Repository] = []
     for r in candidates:
         secret = await container.sealer.open(r.webhook_secret_sealed, webhook_context(r))
@@ -56,7 +72,9 @@ async def handle(container: Container, session: AsyncSession, *, event: str, del
     if not verified:
         metrics.WEBHOOKS.labels(event, "bad_signature").inc()
         raise AuthenticationError("The webhook signature does not match", code="bad_signature")
-    if delivery and not await container.redis.set(f"d1:webhook:{delivery}", b"1", nx=True, ex=86_400):
+    if delivery and not await container.redis.set(
+        f"d1:webhook:{delivery}", b"1", nx=True, ex=86_400
+    ):
         metrics.WEBHOOKS.labels(event, "duplicate").inc()
         return {"status": "duplicate"}
     if event == "ping":
@@ -103,7 +121,9 @@ async def handle(container: Container, session: AsyncSession, *, event: str, del
                 triggered_by=None,
                 environment_id=env.id,
             )
-            d = await deployments.new_deployment(session, scope, env, b.id, kind="deploy", trigger="webhook", actor=WEBHOOK)
+            d = await deployments.new_deployment(
+                session, scope, env, b.id, kind="deploy", trigger="webhook", actor=WEBHOOK
+            )
             record(
                 session,
                 WEBHOOK,
@@ -121,4 +141,8 @@ async def handle(container: Container, session: AsyncSession, *, event: str, del
     if started:
         await queue.wake(container.redis, queue.WORKER)
     metrics.WEBHOOKS.labels(event, "ok").inc()
-    return {"status": "accepted", "deployments": started, "production_not_deployed": skipped_production}
+    return {
+        "status": "accepted",
+        "deployments": started,
+        "production_not_deployed": skipped_production,
+    }

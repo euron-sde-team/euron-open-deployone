@@ -41,7 +41,9 @@ class BuildRepository(ScopedRepository[Build]):
     noun = "Build"
 
 
-async def next_number(session: AsyncSession, scope: OrgScope, project_id: uuid.UUID, column: str) -> int:
+async def next_number(
+    session: AsyncSession, scope: OrgScope, project_id: uuid.UUID, column: str
+) -> int:
     """Allocate the next per-project number atomically (one UPDATE ... RETURNING)."""
     col = getattr(Project, column)
     n = await session.scalar(
@@ -99,13 +101,19 @@ async def claim(session: AsyncSession, scope: OrgScope, build_id: uuid.UUID, wor
     return bool(result.rowcount)  # type: ignore[attr-defined]
 
 
-async def _set(container: Container, scope: OrgScope, build_id: uuid.UUID, **values: object) -> None:
+async def _set(
+    container: Container, scope: OrgScope, build_id: uuid.UUID, **values: object
+) -> None:
     async with container.db.sessionmaker() as session:
-        await session.execute(update(Build).where(Build.id == build_id, Build.org_id == scope.org_id).values(**values))
+        await session.execute(
+            update(Build).where(Build.id == build_id, Build.org_id == scope.org_id).values(**values)
+        )
         await session.commit()
 
 
-async def wait_finished(container: Container, scope: OrgScope, build_id: uuid.UUID, timeout_s: float) -> Build:
+async def wait_finished(
+    container: Container, scope: OrgScope, build_id: uuid.UUID, timeout_s: float
+) -> Build:
     """Wait for a build another worker is running (a promotion that raced its own build)."""
     deadline = time.monotonic() + timeout_s
     while True:
@@ -163,10 +171,17 @@ async def run(container: Container, build_id: uuid.UUID, worker: str) -> Build:
     try:
         if repo is None:
             raise builder.BuildFailedError("The project has no repository connected", "clone")
-        await emit([f"==> Cloning {repo.full_name} ({branch}{' at ' + sha[:12] if sha else ''})"], "system")
+        await emit(
+            [f"==> Cloning {repo.full_name} ({branch}{' at ' + sha[:12] if sha else ''})"], "system"
+        )
         try:
             commit, out = await git.clone(
-                repo.clone_url, branch, workspace / "src", sha=sha, token=token, timeout_s=settings.clone_timeout_s
+                repo.clone_url,
+                branch,
+                workspace / "src",
+                sha=sha,
+                token=token,
+                timeout_s=settings.clone_timeout_s,
             )
         except git.GitError as exc:
             await emit(exc.output.splitlines()[-40:], "stderr")
@@ -184,17 +199,30 @@ async def run(container: Container, build_id: uuid.UUID, worker: str) -> Build:
         )
         src = (workspace / "src").resolve()
         context_dir = (src / repo.build_context).resolve()
-        dockerfile = (context_dir / repo.dockerfile_path).resolve() if not repo.dockerfile_path.startswith("/") else None
-        if not context_dir.is_relative_to(src) or dockerfile is None or not dockerfile.is_relative_to(src):
-            raise builder.BuildFailedError("The build context and Dockerfile must stay inside the repository", "build")
+        dockerfile = (
+            (context_dir / repo.dockerfile_path).resolve()
+            if not repo.dockerfile_path.startswith("/")
+            else None
+        )
+        if (
+            not context_dir.is_relative_to(src)
+            or dockerfile is None
+            or not dockerfile.is_relative_to(src)
+        ):
+            raise builder.BuildFailedError(
+                "The build context and Dockerfile must stay inside the repository", "build"
+            )
         if not dockerfile.is_file():
             raise builder.BuildFailedError(
-                f"No {repo.dockerfile_path} in {repo.build_context} at {commit.sha[:12]}. DeployOne 0.1.0 builds from a Dockerfile",
+                f"No {repo.dockerfile_path} in {repo.build_context} at {commit.sha[:12]}. "
+                "DeployOne 0.1.0 builds from a Dockerfile",
                 "build",
             )
         repository = f"{settings.registry_host}/{org.slug}/{project.slug}"
         tag = f"b{number}"
-        await emit([f"==> docker build {repo.dockerfile_path} (context {repo.build_context})"], "system")
+        await emit(
+            [f"==> docker build {repo.dockerfile_path} (context {repo.build_context})"], "system"
+        )
         if build_args:
             await emit([f"Build arguments: {', '.join(sorted(build_args))}"], "system")
         digest = await builder.build_and_push(

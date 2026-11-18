@@ -17,7 +17,7 @@ def _member_out(membership: Membership, user: User) -> MemberOut:
         user_id=user.id,
         email=user.email,
         name=user.name,
-        role=membership.role,  # type: ignore[arg-type]
+        role=membership.role,
         joined_at=membership.created_at,
         last_login_at=user.last_login_at,
     )

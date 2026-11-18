@@ -22,9 +22,13 @@ class DeployRequest(ApiModel):
 
     environment_id: uuid.UUID
     ref: str | None = Field(
-        None, pattern=r"^[A-Za-z0-9._/-]{1,255}$", description="Branch or commit; default: the environment's branch"
+        None,
+        pattern=r"^[A-Za-z0-9._/-]{1,255}$",
+        description="Branch or commit; default: the environment's branch",
     )
-    build_id: uuid.UUID | None = Field(None, description="Release an existing successful build instead of building")
+    build_id: uuid.UUID | None = Field(
+        None, description="Release an existing successful build instead of building"
+    )
 
 
 class BuildRequest(ApiModel):

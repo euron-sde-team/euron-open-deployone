@@ -48,7 +48,9 @@ class GitHubClient:
         if token:
             self._headers["authorization"] = f"Bearer {token}"
 
-    async def _call(self, method: str, path: str, json: Any = None, params: dict[str, Any] | None = None) -> Any:
+    async def _call(
+        self, method: str, path: str, json: Any = None, params: dict[str, Any] | None = None
+    ) -> Any:
         try:
             resp = await self._http.request(
                 method, f"{self._base}{path}", headers=self._headers, json=json, params=params
@@ -56,15 +58,19 @@ class GitHubClient:
         except httpx.HTTPError as exc:
             metrics.DEPENDENCY_ERRORS.labels("github", method.lower()).inc()
             raise UpstreamError(
-                "GitHub did not answer. Check GITHUB_API_URL and the network", code="github_unreachable"
+                "GitHub did not answer. Check GITHUB_API_URL and the network",
+                code="github_unreachable",
             ) from exc
         if resp.status_code == 401:
             raise GitHubAuthError("GitHub rejected the token. Create a new one and connect again")
         if resp.status_code == 404:
-            raise NotFoundError("GitHub has no such repository, or the token cannot see it", code="github_not_found")
+            raise NotFoundError(
+                "GitHub has no such repository, or the token cannot see it", code="github_not_found"
+            )
         if resp.status_code == 403:
             raise AppError(
-                "The GitHub token lacks a permission this needs (repository read, and webhooks to create one)",
+                "The GitHub token lacks a permission this needs (repository read, and webhooks to "
+                "create one)",
                 code="github_forbidden",
             )
         if resp.status_code >= 400:
@@ -104,8 +110,14 @@ class GitHubClient:
     async def commit(self, full_name: str, ref: str) -> GitHubCommit:
         data = await self._call("GET", f"/repos/{full_name}/commits/{ref}")
         commit = data.get("commit") or {}
-        author = (commit.get("author") or {}).get("name") or (data.get("author") or {}).get("login") or ""
-        return GitHubCommit(sha=str(data["sha"]), message=str(commit.get("message") or ""), author=str(author))
+        author = (
+            (commit.get("author") or {}).get("name")
+            or (data.get("author") or {}).get("login")
+            or ""
+        )
+        return GitHubCommit(
+            sha=str(data["sha"]), message=str(commit.get("message") or ""), author=str(author)
+        )
 
     async def create_hook(self, full_name: str, url: str, secret: str) -> str:
         data = await self._call(
@@ -115,7 +127,12 @@ class GitHubClient:
                 "name": "web",
                 "active": True,
                 "events": ["push"],
-                "config": {"url": url, "content_type": "json", "secret": secret, "insecure_ssl": "0"},
+                "config": {
+                    "url": url,
+                    "content_type": "json",
+                    "secret": secret,
+                    "insecure_ssl": "0",
+                },
             },
         )
         return str(data["id"])

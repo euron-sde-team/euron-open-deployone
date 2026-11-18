@@ -31,7 +31,9 @@ class AuditEntryOut(ApiModel):
 
 def _page(rows: list[AuditLog], limit: int) -> Page[AuditEntryOut]:
     nxt = encode_cursor(rows[limit - 1].id) if len(rows) > limit else None
-    return Page[AuditEntryOut](items=[AuditEntryOut.model_validate(r) for r in rows[:limit]], next_cursor=nxt)
+    return Page[AuditEntryOut](
+        items=[AuditEntryOut.model_validate(r) for r in rows[:limit]], next_cursor=nxt
+    )
 
 
 @router.get(

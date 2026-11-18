@@ -51,7 +51,9 @@ def default_hostname(env_name: str, project_slug: str, base_domain: str | None) 
     return f"{label}.{base_domain}"
 
 
-async def _counts(session: AsyncSession, scope: OrgScope, column: object, ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+async def _counts(
+    session: AsyncSession, scope: OrgScope, column: object, ids: list[uuid.UUID]
+) -> dict[uuid.UUID, int]:
     if not ids:
         return {}
     model = column.class_  # type: ignore[attr-defined]
@@ -63,7 +65,9 @@ async def _counts(session: AsyncSession, scope: OrgScope, column: object, ids: l
     return {k: int(v) for k, v in rows.all()}
 
 
-async def build_out(session: AsyncSession, scope: OrgScope, projects: list[Project]) -> list[ProjectOut]:
+async def build_out(
+    session: AsyncSession, scope: OrgScope, projects: list[Project]
+) -> list[ProjectOut]:
     ids = [p.id for p in projects]
     if not ids:
         return []
@@ -75,14 +79,22 @@ async def build_out(session: AsyncSession, scope: OrgScope, projects: list[Proje
         r.project_id: r
         for r in (
             await session.scalars(
-                select(Repository).where(Repository.org_id == scope.org_id, Repository.project_id.in_(ids))
+                select(Repository).where(
+                    Repository.org_id == scope.org_id, Repository.project_id.in_(ids)
+                )
             )
         ).all()
     }
-    servers = {
-        s.id: s
-        for s in await ServerRepository(session, scope).all(Server.id.in_({e.server_id for e in envs}))
-    } if envs else {}
+    servers = (
+        {
+            s.id: s
+            for s in await ServerRepository(session, scope).all(
+                Server.id.in_({e.server_id for e in envs})
+            )
+        }
+        if envs
+        else {}
+    )
     current_ids = [e.current_deployment_id for e in envs if e.current_deployment_id]
     current: dict[uuid.UUID, tuple[Deployment, Build]] = {}
     if current_ids:
@@ -103,7 +115,8 @@ async def build_out(session: AsyncSession, scope: OrgScope, projects: list[Proje
         rows2 = await session.execute(
             select(Deployment.environment_id, Deployment.status).join(
                 latest,
-                (latest.c.environment_id == Deployment.environment_id) & (latest.c.at == Deployment.created_at),
+                (latest.c.environment_id == Deployment.environment_id)
+                & (latest.c.at == Deployment.created_at),
             )
         )
         last_status = {k: str(v) for k, v in rows2.all()}
@@ -113,7 +126,9 @@ async def build_out(session: AsyncSession, scope: OrgScope, projects: list[Proje
     if env_ids:
         for d in (
             await session.scalars(
-                select(Domain).where(Domain.org_id == scope.org_id, Domain.environment_id.in_(env_ids)).order_by(Domain.hostname)
+                select(Domain)
+                .where(Domain.org_id == scope.org_id, Domain.environment_id.in_(env_ids))
+                .order_by(Domain.hostname)
             )
         ).all():
             domain_hosts.setdefault(d.environment_id, []).append(d.hostname)
@@ -138,9 +153,11 @@ async def build_out(session: AsyncSession, scope: OrgScope, projects: list[Proje
             id=e.id,
             project_id=e.project_id,
             name=e.name,
-            kind=e.kind,  # type: ignore[arg-type]
+            kind=e.kind,
             branch=e.branch,
-            server=ServerRef(id=e.server_id, name=s.name if s else "?", status=s.status if s else "failed"),
+            server=ServerRef(
+                id=e.server_id, name=s.name if s else "?", status=s.status if s else "failed"
+            ),
             container_port=e.container_port,
             health_path=e.health_path,
             auto_deploy=e.auto_deploy,
@@ -201,14 +218,31 @@ async def create(session: AsyncSession, m: Member, data: ProjectCreate) -> Proje
         slug = f"{base[:36]}-{n}"
         n += 1
     p = repo.add(
-        Project(id=uuid.uuid4(), name=data.name.strip(), slug=slug, description=data.description, created_by=m.user_id)
+        Project(
+            id=uuid.uuid4(),
+            name=data.name.strip(),
+            slug=slug,
+            description=data.description,
+            created_by=m.user_id,
+        )
     )
-    record(session, m.actor, "project.created", target_type="project", target_id=p.id, org_id=m.org_id, project_id=p.id, name=p.name)
+    record(
+        session,
+        m.actor,
+        "project.created",
+        target_type="project",
+        target_id=p.id,
+        org_id=m.org_id,
+        project_id=p.id,
+        name=p.name,
+    )
     await session.commit()
     return p
 
 
-async def update(session: AsyncSession, m: Member, project_id: uuid.UUID, data: ProjectUpdate) -> None:
+async def update(
+    session: AsyncSession, m: Member, project_id: uuid.UUID, data: ProjectUpdate
+) -> None:
     m.require("admin", "Changing a project")
     p = await ProjectRepository(session, m.scope).require(project_id)
     changes = data.model_dump(exclude_unset=True)
@@ -216,11 +250,22 @@ async def update(session: AsyncSession, m: Member, project_id: uuid.UUID, data: 
         p.name = changes["name"].strip()
     if changes.get("description") is not None:
         p.description = changes["description"]
-    record(session, m.actor, "project.updated", target_type="project", target_id=p.id, org_id=m.org_id, project_id=p.id, fields=sorted(changes))
+    record(
+        session,
+        m.actor,
+        "project.updated",
+        target_type="project",
+        target_id=p.id,
+        org_id=m.org_id,
+        project_id=p.id,
+        fields=sorted(changes),
+    )
     await session.commit()
 
 
-async def delete(session: AsyncSession, m: Member, project_id: uuid.UUID) -> list[tuple[uuid.UUID, str]]:
+async def delete(
+    session: AsyncSession, m: Member, project_id: uuid.UUID
+) -> list[tuple[uuid.UUID, str]]:
     """Delete the project and everything under it. Returns (server, route) pairs whose proxy
     routes the caller should remove from the servers."""
     m.require("admin", "Deleting a project")
@@ -228,7 +273,16 @@ async def delete(session: AsyncSession, m: Member, project_id: uuid.UUID) -> lis
     p = await repo.require(project_id)
     envs = await EnvironmentRepository(session, m.scope).all(Environment.project_id == p.id)
     routes = [(e.server_id, route_id(e.id)) for e in envs]
-    record(session, m.actor, "project.deleted", target_type="project", target_id=p.id, org_id=m.org_id, project_id=p.id, name=p.name)
+    record(
+        session,
+        m.actor,
+        "project.deleted",
+        target_type="project",
+        target_id=p.id,
+        org_id=m.org_id,
+        project_id=p.id,
+        name=p.name,
+    )
     await repo.delete(p)
     await session.commit()
     return routes
@@ -238,18 +292,25 @@ def route_id(environment_id: uuid.UUID) -> str:
     return f"env-{environment_id.hex[:20]}"
 
 
-async def create_environment(session: AsyncSession, m: Member, project_id: uuid.UUID, data: EnvironmentCreate) -> Environment:
+async def create_environment(
+    session: AsyncSession, m: Member, project_id: uuid.UUID, data: EnvironmentCreate
+) -> Environment:
     m.require("admin", "Creating an environment")
     if data.kind == "production" and data.auto_deploy:
         raise UnprocessableError(
-            "Production environments never deploy on a push: every release is confirmed by a person",
+            "Production environments never deploy on a push: every release is confirmed by a "
+            "person",
             code="production_auto_deploy_refused",
         )
     p = await ProjectRepository(session, m.scope).require(project_id)
     server = await ServerRepository(session, m.scope).require(data.server_id)
     repo = EnvironmentRepository(session, m.scope)
-    if await session.scalar(repo.select(Environment.project_id == p.id, Environment.name == data.name)):
-        raise ConflictError("This project already has an environment with this name", code="environment_name_taken")
+    if await session.scalar(
+        repo.select(Environment.project_id == p.id, Environment.name == data.name)
+    ):
+        raise ConflictError(
+            "This project already has an environment with this name", code="environment_name_taken"
+        )
     position = await repo.count(Environment.project_id == p.id)
     e = repo.add(
         Environment(
@@ -282,18 +343,22 @@ async def create_environment(session: AsyncSession, m: Member, project_id: uuid.
     return e
 
 
-async def update_environment(session: AsyncSession, m: Member, env: Environment, data: EnvironmentUpdate) -> None:
+async def update_environment(
+    session: AsyncSession, m: Member, env: Environment, data: EnvironmentUpdate
+) -> None:
     m.require("admin", "Changing an environment")
     changes = data.model_dump(exclude_unset=True)
     if env.kind == "production" and changes.get("auto_deploy"):
         raise UnprocessableError(
-            "Production environments never deploy on a push: every release is confirmed by a person",
+            "Production environments never deploy on a push: every release is confirmed by a "
+            "person",
             code="production_auto_deploy_refused",
         )
     if changes.get("server_id") and changes["server_id"] != env.server_id:
         if env.current_deployment_id:
             raise ConflictError(
-                "This environment has a live release. Moving it to another server is not supported in 0.1.0",
+                "This environment has a live release. Moving it to another server is not supported "
+                "in 0.1.0",
                 code="environment_has_release",
             )
         server = await ServerRepository(session, m.scope).require(changes["server_id"])
@@ -316,7 +381,9 @@ async def update_environment(session: AsyncSession, m: Member, env: Environment,
     await session.commit()
 
 
-async def delete_environment(session: AsyncSession, m: Member, env: Environment) -> tuple[uuid.UUID, str]:
+async def delete_environment(
+    session: AsyncSession, m: Member, env: Environment
+) -> tuple[uuid.UUID, str]:
     m.require("admin", "Deleting an environment")
     record(
         session,

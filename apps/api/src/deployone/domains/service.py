@@ -34,7 +34,9 @@ from deployone.projects.models import Environment
 from deployone.projects.service import EnvironmentRepository, route_id
 
 log = logging.getLogger("deployone.domains")
-HOSTNAME = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
+HOSTNAME = re.compile(
+    r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
+)
 DEFAULT_CERT = "TRAEFIK DEFAULT CERT"
 
 
@@ -51,7 +53,7 @@ def to_out(d: Domain, env: Environment | None) -> DomainOut:
         environment_name=env.name if env else "",
         hostname=d.hostname,
         url=f"https://{d.hostname}",
-        status=d.status,  # type: ignore[arg-type]
+        status=d.status,
         status_detail=d.status_detail,
         cert_issuer=d.cert_issuer,
         cert_subject=d.cert_subject,
@@ -68,26 +70,43 @@ def require_edit(m: Member, env: Environment) -> None:
     m.require("admin" if env.kind == "production" else "deployer", f"Changing {env.name} domains")
 
 
-async def list_out(session: AsyncSession, m: Member, project_id: uuid.UUID | None) -> list[DomainOut]:
+async def list_out(
+    session: AsyncSession, m: Member, project_id: uuid.UUID | None
+) -> list[DomainOut]:
     repo = DomainRepository(session, m.scope)
     where = [Domain.project_id == project_id] if project_id else []
     rows = await repo.all(*where, order_by=[Domain.hostname])
-    envs = {e.id: e for e in await EnvironmentRepository(session, m.scope).all(Environment.id.in_({d.environment_id for d in rows}))} if rows else {}
+    envs = (
+        {
+            e.id: e
+            for e in await EnvironmentRepository(session, m.scope).all(
+                Environment.id.in_({d.environment_id for d in rows})
+            )
+        }
+        if rows
+        else {}
+    )
     return [to_out(d, envs.get(d.environment_id)) for d in rows]
 
 
-async def attach(container: Container, session: AsyncSession, m: Member, environment_id: uuid.UUID, hostname: str) -> Domain:
+async def attach(
+    container: Container, session: AsyncSession, m: Member, environment_id: uuid.UUID, hostname: str
+) -> Domain:
     env = await EnvironmentRepository(session, m.scope).require(environment_id)
     require_edit(m, env)
     host = hostname.strip().lower().rstrip(".")
     if not HOSTNAME.match(host):
-        raise UnprocessableError("Enter a hostname such as shop.example.com", code="invalid_hostname")
+        raise UnprocessableError(
+            "Enter a hostname such as shop.example.com", code="invalid_hostname"
+        )
     if host == env.hostname:
         raise ConflictError("That is the environment's own generated hostname", code="domain_taken")
     # Global uniqueness: DNS can point a name at one server only. The answer does not say
     # which organization holds it.
     if await session.scalar(select(Domain.id).where(Domain.hostname == host)):
-        raise ConflictError("This hostname is already attached in this DeployOne", code="domain_taken")
+        raise ConflictError(
+            "This hostname is already attached in this DeployOne", code="domain_taken"
+        )
     d = DomainRepository(session, m.scope).add(
         Domain(
             id=uuid.uuid4(),
@@ -99,7 +118,17 @@ async def attach(container: Container, session: AsyncSession, m: Member, environ
             created_by=m.user_id,
         )
     )
-    record(session, m.actor, "domain.attached", target_type="domain", target_id=d.id, org_id=m.org_id, project_id=env.project_id, hostname=host, environment=env.name)
+    record(
+        session,
+        m.actor,
+        "domain.attached",
+        target_type="domain",
+        target_id=d.id,
+        org_id=m.org_id,
+        project_id=env.project_id,
+        hostname=host,
+        environment=env.name,
+    )
     await session.commit()
     await queue.wake(container.redis, queue.WORKER)
     return d
@@ -107,7 +136,11 @@ async def attach(container: Container, session: AsyncSession, m: Member, environ
 
 async def _hosts(session: AsyncSession, scope: OrgScope, env: Environment) -> list[str]:
     names = (
-        await session.scalars(select(Domain.hostname).where(Domain.org_id == scope.org_id, Domain.environment_id == env.id).order_by(Domain.hostname))
+        await session.scalars(
+            select(Domain.hostname)
+            .where(Domain.org_id == scope.org_id, Domain.environment_id == env.id)
+            .order_by(Domain.hostname)
+        )
     ).all()
     return ([env.hostname] if env.hostname else []) + list(names)
 
@@ -115,27 +148,59 @@ async def _hosts(session: AsyncSession, scope: OrgScope, env: Environment) -> li
 async def _live_port(session: AsyncSession, scope: OrgScope, env: Environment) -> int | None:
     if not env.current_deployment_id:
         return None
-    d = await session.scalar(select(Deployment).where(Deployment.id == env.current_deployment_id, Deployment.org_id == scope.org_id))
+    d = await session.scalar(
+        select(Deployment).where(
+            Deployment.id == env.current_deployment_id, Deployment.org_id == scope.org_id
+        )
+    )
     return d.host_port if d and d.status == "live" else None
 
 
-async def detach(container: Container, session: AsyncSession, m: Member, domain_id: uuid.UUID) -> None:
+async def detach(
+    container: Container, session: AsyncSession, m: Member, domain_id: uuid.UUID
+) -> None:
     repo = DomainRepository(session, m.scope)
     d = await repo.require(domain_id)
     env = await EnvironmentRepository(session, m.scope).require(d.environment_id)
     require_edit(m, env)
-    record(session, m.actor, "domain.detached", target_type="domain", target_id=d.id, org_id=m.org_id, project_id=d.project_id, hostname=d.hostname)
+    record(
+        session,
+        m.actor,
+        "domain.detached",
+        target_type="domain",
+        target_id=d.id,
+        org_id=m.org_id,
+        project_id=d.project_id,
+        hostname=d.hostname,
+    )
     await repo.delete(d)
     await session.commit()
     port = await _live_port(session, m.scope, env)
     hosts = await _hosts(session, m.scope, env)
     if port and hosts:
         await agents.enqueue(
-            container, session, m.scope, env.server_id, "proxy.route",
-            {"route_id": route_id(env.id), "hosts": hosts, "upstream_port": port, "tls": True, "proxy": proxy_settings(container.settings)},
+            container,
+            session,
+            m.scope,
+            env.server_id,
+            "proxy.route",
+            {
+                "route_id": route_id(env.id),
+                "hosts": hosts,
+                "upstream_port": port,
+                "tls": True,
+                "proxy": proxy_settings(container.settings),
+            },
         )
     elif port:
-        await agents.enqueue(container, session, m.scope, env.server_id, "proxy.unroute", {"route_id": route_id(env.id)})
+        await agents.enqueue(
+            container,
+            session,
+            m.scope,
+            env.server_id,
+            "proxy.unroute",
+            {"route_id": route_id(env.id)},
+        )
 
 
 def _parse_time(value: object) -> datetime | None:
@@ -147,8 +212,12 @@ def _parse_time(value: object) -> datetime | None:
         return None
 
 
-async def probe(container: Container, scope: OrgScope, d: Domain, server_id: uuid.UUID) -> dict[str, object] | None:
-    result = await agents.run(container, scope, server_id, "tls.probe", {"host": d.hostname}, timeout_s=30)
+async def probe(
+    container: Container, scope: OrgScope, d: Domain, server_id: uuid.UUID
+) -> dict[str, object] | None:
+    result = await agents.run(
+        container, scope, server_id, "tls.probe", {"host": d.hostname}, timeout_s=30
+    )
     if not result.ok:
         metrics.CERTIFICATE_CHECKS.labels("probe_failed").inc()
         return None
@@ -168,7 +237,8 @@ async def sweep(container: Container) -> int:
                 .where(
                     or_(
                         Domain.status.in_(("pending", "issuing")),
-                        (Domain.status == "active") & ((Domain.cert_checked_at.is_(None)) | (Domain.cert_checked_at < recheck)),
+                        (Domain.status == "active")
+                        & ((Domain.cert_checked_at.is_(None)) | (Domain.cert_checked_at < recheck)),
                     ),
                     Environment.current_deployment_id.is_not(None),
                 )
@@ -187,7 +257,9 @@ async def sweep(container: Container) -> int:
     return touched
 
 
-async def _step(container: Container, scope: OrgScope, domain_id: uuid.UUID, env: Environment) -> None:
+async def _step(
+    container: Container, scope: OrgScope, domain_id: uuid.UUID, env: Environment
+) -> None:
     settings = container.settings
     async with container.db.sessionmaker() as session:
         d = await DomainRepository(session, scope).require(domain_id)
@@ -198,13 +270,25 @@ async def _step(container: Container, scope: OrgScope, domain_id: uuid.UUID, env
             hosts = await _hosts(session, scope, env)
             await session.commit()
             result = await agents.run(
-                container, scope, env.server_id, "proxy.route",
-                {"route_id": route_id(env.id), "hosts": hosts, "upstream_port": port, "tls": True, "proxy": proxy_settings(settings)},
+                container,
+                scope,
+                env.server_id,
+                "proxy.route",
+                {
+                    "route_id": route_id(env.id),
+                    "hosts": hosts,
+                    "upstream_port": port,
+                    "tls": True,
+                    "proxy": proxy_settings(settings),
+                },
                 timeout_s=120,
             )
             d = await DomainRepository(session, scope).require(domain_id)
             if not result.ok:
-                d.status, d.status_detail = "failed", (result.error or "The proxy refused the route")[:2000]
+                d.status, d.status_detail = (
+                    "failed",
+                    (result.error or "The proxy refused the route")[:2000],
+                )
                 await session.commit()
                 return
             d.status, d.status_detail = "issuing", "Routed; waiting for the ACME certificate"
@@ -215,11 +299,21 @@ async def _step(container: Container, scope: OrgScope, domain_id: uuid.UUID, env
         d = await DomainRepository(session, scope).require(domain_id)
         now = datetime.now(UTC)
         d.cert_checked_at = now
-        if not info or not info.get("issuer") or DEFAULT_CERT in str(info.get("subject", "")) or DEFAULT_CERT in str(info.get("issuer", "")):
+        if (
+            not info
+            or not info.get("issuer")
+            or DEFAULT_CERT in str(info.get("subject", ""))
+            or DEFAULT_CERT in str(info.get("issuer", ""))
+        ):
             since = d.issuing_since or d.updated_at
-            if d.status == "issuing" and now - since > timedelta(seconds=settings.certificate_wait_s):
+            if d.status == "issuing" and now - since > timedelta(
+                seconds=settings.certificate_wait_s
+            ):
                 d.status = "failed"
-                d.status_detail = "No certificate was issued. Check that the domain's DNS points at the server and port 80 is reachable"
+                d.status_detail = (
+                    "No certificate was issued. Check that the domain's DNS points "
+                    "at the server and port 80 is reachable"
+                )
                 metrics.CERTIFICATE_CHECKS.labels("not_issued").inc()
             await session.commit()
             return
@@ -231,9 +325,31 @@ async def _step(container: Container, scope: OrgScope, domain_id: uuid.UUID, env
         d.cert_not_after = _parse_time(info.get("not_after"))
         if renewed:
             d.cert_renewals += 1
-            record(session, SYSTEM, "domain.certificate_renewed", target_type="domain", target_id=d.id, org_id=scope.org_id, project_id=d.project_id, hostname=d.hostname, previous_serial=d.cert_serial, serial=serial)
+            record(
+                session,
+                SYSTEM,
+                "domain.certificate_renewed",
+                target_type="domain",
+                target_id=d.id,
+                org_id=scope.org_id,
+                project_id=d.project_id,
+                hostname=d.hostname,
+                previous_serial=d.cert_serial,
+                serial=serial,
+            )
         elif d.status != "active":
-            record(session, SYSTEM, "domain.certificate_issued", target_type="domain", target_id=d.id, org_id=scope.org_id, project_id=d.project_id, hostname=d.hostname, issuer=d.cert_issuer, serial=serial)
+            record(
+                session,
+                SYSTEM,
+                "domain.certificate_issued",
+                target_type="domain",
+                target_id=d.id,
+                org_id=scope.org_id,
+                project_id=d.project_id,
+                hostname=d.hostname,
+                issuer=d.cert_issuer,
+                serial=serial,
+            )
         d.cert_serial = serial[:80]
         d.status, d.status_detail = "active", "Certificate issued and served by the proxy"
         await session.commit()
