@@ -354,10 +354,9 @@ class Release:
             error, stage = f"Unexpected error during the release: {type(exc).__name__}", "internal"
             await self.say(error, "stderr")
             await self._remove(server_id, name)
-        await self._finish(
-            outcome, error, stage, env_id, env_kind, kind, previous_id, confirmation_id
-        )
         if outcome == "live" and prev_name and prev_name != name:
+            # The new release already answers through the proxy. The one it replaced stops
+            # before this one is recorded live, so "live" always means "the only one".
             await self.say(f"Stopping the previous release {prev_name}")
             try:
                 await self.op(
@@ -366,6 +365,9 @@ class Release:
             except ReleaseFailedError as exc:
                 await self.say(f"Could not stop {prev_name}: {exc.message}", "stderr")
             await self._prune(server_id, env_id)
+        await self._finish(
+            outcome, error, stage, env_id, env_kind, kind, previous_id, confirmation_id
+        )
         await streams.mark_done(self.c.redis, "release", self.id)
         metrics.RELEASES.labels(env_kind, kind, outcome).inc()
         metrics.RELEASE_SECONDS.labels(outcome).observe(time.perf_counter() - started)

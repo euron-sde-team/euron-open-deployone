@@ -23,6 +23,8 @@ import shutil
 import subprocess
 import tempfile
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -209,16 +211,22 @@ def create_app(
         public_url or os.environ.get("MOCK_GITHUB_PUBLIC_URL", "http://localhost:6251"),
         {t for t in (tokens or os.environ.get("MOCK_GITHUB_TOKENS", "")).split(",") if t},
     )
-    app = FastAPI(
-        title="DeployOne mock GitHub (local only)", docs_url=None, redoc_url=None, openapi_url=None
-    )
-    app.state.mock = mock
 
-    @app.on_event("startup")
-    async def _startup() -> None:
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         async with mock.lock:
             await asyncio.to_thread(mock.load)
             await asyncio.to_thread(mock.ensure_samples)
+        yield
+
+    app = FastAPI(
+        title="DeployOne mock GitHub (local only)",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
+    )
+    app.state.mock = mock
 
     def auth(request: Request, *, required: bool) -> bool:
         header = request.headers.get("authorization", "")

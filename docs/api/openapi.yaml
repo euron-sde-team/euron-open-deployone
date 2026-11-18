@@ -1,0 +1,4260 @@
+openapi: 3.1.0
+info:
+  title: Euron Open DeployOne
+  description: "\nAPI of Euron Open DeployOne, a self-hosted git-push-to-deploy control plane.\n\n* Sign\
+    \ in with `POST /api/v1/auth/login` and send the session token as\n  `Authorization: Bearer <token>`\
+    \ (the dashboard uses an HttpOnly cookie plus the\n  `X-D1-CSRF: 1` header on changes instead).\n\
+    * Servers are registered over SSH (`POST /api/v1/servers`, then `/setup`); after that the\n  control\
+    \ plane only talks to a server through its agent, which connects out to the\n  separate agent gateway\
+    \ and runs a fixed list of signed operations.\n* Development and staging deploy with `POST /api/v1/deployments`.\
+    \ **Production never\n  does**: it answers 409 `confirmation_required`. A production release is prepared\
+    \ with\n  `POST /api/v1/confirmations` (it returns exactly what will run, a one-time token and a\n\
+    \  digest) and released only by the same person calling\n  `POST /api/v1/confirmations/{id}/begin`\
+    \ with that token and digest.\n* Secret values are sealed at rest, never returned, and redacted from\
+    \ every log.\n"
+  version: 0.1.0
+paths:
+  /api/v1/auth/login:
+    post:
+      tags:
+      - auth
+      summary: Sign in
+      operationId: login_api_v1_auth_login_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignInOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/logout:
+    post:
+      tags:
+      - auth
+      summary: Sign out (the token is refused from now on)
+      operationId: logout_api_v1_auth_logout_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+  /api/v1/auth/session:
+    get:
+      tags:
+      - auth
+      summary: Who is signed in, if anyone
+      description: A signed-out visitor is a normal answer here (200, no user); ``/me`` is strict.
+      operationId: current_session_api_v1_auth_session_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionOut'
+  /api/v1/auth/me:
+    get:
+      tags:
+      - auth
+      summary: The signed-in user
+      operationId: me_api_v1_auth_me_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+  /api/v1/auth/password:
+    post:
+      tags:
+      - auth
+      summary: Change your password
+      operationId: password_api_v1_auth_password_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignInOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/orgs:
+    get:
+      tags:
+      - orgs
+      summary: Your organizations
+      operationId: list_orgs_api_v1_orgs_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/OrgOut'
+                type: array
+                title: Response List Orgs Api V1 Orgs Get
+    post:
+      tags:
+      - orgs
+      summary: Create an organization
+      operationId: create_org_api_v1_orgs_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgCreate'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/orgs/{org_id}:
+    get:
+      tags:
+      - orgs
+      summary: One organization
+      operationId: get_org_api_v1_orgs__org_id__get
+      parameters:
+      - name: org_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Org Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+      - orgs
+      summary: Rename an organization (admins)
+      operationId: update_org_api_v1_orgs__org_id__patch
+      parameters:
+      - name: org_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Org Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/orgs/{org_id}/members:
+    get:
+      tags:
+      - orgs
+      summary: Members and roles
+      operationId: list_members_api_v1_orgs__org_id__members_get
+      parameters:
+      - name: org_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Org Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MemberOut'
+                title: Response List Members Api V1 Orgs  Org Id  Members Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - orgs
+      summary: Add a person (admins; a new account needs a name and a temporary password)
+      operationId: add_member_api_v1_orgs__org_id__members_post
+      parameters:
+      - name: org_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Org Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberAdd'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/orgs/{org_id}/members/{user_id}:
+    patch:
+      tags:
+      - orgs
+      summary: Change a role (admins)
+      operationId: update_member_api_v1_orgs__org_id__members__user_id__patch
+      parameters:
+      - name: org_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Org Id
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: User Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - orgs
+      summary: Remove a person from the organization (admins)
+      operationId: remove_member_api_v1_orgs__org_id__members__user_id__delete
+      parameters:
+      - name: org_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Org Id
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: User Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/servers:
+    get:
+      tags:
+      - servers
+      summary: The organization's servers
+      operationId: list_servers_api_v1_servers_get
+      parameters:
+      - name: org_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Org Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ServerOut'
+                title: Response List Servers Api V1 Servers Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - servers
+      summary: Register a server (admins). Then authorize its public key and call /setup
+      operationId: create_server_api_v1_servers_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/servers/{server_id}:
+    get:
+      tags:
+      - servers
+      summary: One server
+      operationId: get_server_api_v1_servers__server_id__get
+      parameters:
+      - name: server_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Server Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+      - servers
+      summary: Rename, relabel (admins)
+      operationId: update_server_api_v1_servers__server_id__patch
+      parameters:
+      - name: server_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Server Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - servers
+      summary: Remove a server (admins)
+      operationId: delete_server_api_v1_servers__server_id__delete
+      parameters:
+      - name: server_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Server Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/servers/{server_id}/setup:
+    post:
+      tags:
+      - servers
+      summary: Verify SSH, install or start Docker, install the agent (admins; runs in the worker)
+      operationId: setup_server_api_v1_servers__server_id__setup_post
+      parameters:
+      - name: server_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Server Id
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/servers/{server_id}/install-command:
+    post:
+      tags:
+      - servers
+      summary: A one-line agent install command to run as root on the server (admins)
+      operationId: install_command_api_v1_servers__server_id__install_command_post
+      parameters:
+      - name: server_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Server Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallCommand'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/servers/{server_id}/health:
+    get:
+      tags:
+      - servers
+      summary: Agent and Docker health
+      operationId: server_health_api_v1_servers__server_id__health_get
+      parameters:
+      - name: server_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Server Id
+      - name: live
+        in: query
+        required: false
+        schema:
+          type: boolean
+          description: Ask the agent now instead of the last heartbeat
+          default: false
+          title: Live
+        description: Ask the agent now instead of the last heartbeat
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerHealth'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/projects:
+    get:
+      tags:
+      - projects
+      summary: The organization's projects with their environments
+      operationId: list_projects_api_v1_projects_get
+      parameters:
+      - name: org_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Org Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProjectOut'
+                title: Response List Projects Api V1 Projects Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - projects
+      summary: Create a project (admins)
+      operationId: create_project_api_v1_projects_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/projects/{project_id}:
+    get:
+      tags:
+      - projects
+      summary: One project
+      operationId: get_project_api_v1_projects__project_id__get
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+      - projects
+      summary: Rename or describe (admins)
+      operationId: update_project_api_v1_projects__project_id__patch
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - projects
+      summary: Delete a project and stop its releases (admins)
+      operationId: delete_project_api_v1_projects__project_id__delete
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/projects/{project_id}/repository:
+    post:
+      tags:
+      - projects
+      summary: Connect a GitHub repository and create its push webhook (admins)
+      operationId: connect_repository_api_v1_projects__project_id__repository_post
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RepositoryConnect'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - projects
+      summary: Disconnect the repository (admins)
+      operationId: disconnect_repository_api_v1_projects__project_id__repository_delete
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/projects/{project_id}/environments:
+    post:
+      tags:
+      - projects
+      summary: Add an environment on a server (admins; production never auto-deploys)
+      operationId: create_environment_api_v1_projects__project_id__environments_post
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnvironmentCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvironmentOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/environments/{environment_id}:
+    get:
+      tags:
+      - projects
+      summary: One environment
+      operationId: get_environment_api_v1_environments__environment_id__get
+      parameters:
+      - name: environment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Environment Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvironmentOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+      - projects
+      summary: Change an environment (admins)
+      operationId: update_environment_api_v1_environments__environment_id__patch
+      parameters:
+      - name: environment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Environment Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnvironmentUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvironmentOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - projects
+      summary: Delete an environment and stop its release (admins)
+      operationId: delete_environment_api_v1_environments__environment_id__delete
+      parameters:
+      - name: environment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Environment Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/environments/{environment_id}/variables:
+    get:
+      tags:
+      - projects
+      summary: Variables and secrets (secret values are never returned)
+      operationId: list_variables_api_v1_environments__environment_id__variables_get
+      parameters:
+      - name: environment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Environment Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VariableOut'
+                title: Response List Variables Api V1 Environments  Environment Id  Variables Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    put:
+      tags:
+      - projects
+      summary: Set a variable or secret (deployers; admins for production). Applies on the next release
+      operationId: set_variable_api_v1_environments__environment_id__variables_put
+      parameters:
+      - name: environment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Environment Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VariableIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VariableOut'
+                title: Response Set Variable Api V1 Environments  Environment Id  Variables Put
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/environments/{environment_id}/variables/{key}:
+    delete:
+      tags:
+      - projects
+      summary: Remove a variable or secret
+      operationId: delete_variable_api_v1_environments__environment_id__variables__key__delete
+      parameters:
+      - name: environment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Environment Id
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Key
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VariableOut'
+                title: Response Delete Variable Api V1 Environments  Environment Id  Variables  Key  Delete
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/github/connection:
+    get:
+      tags:
+      - github
+      summary: Whether the organization connected GitHub
+      operationId: get_connection_api_v1_github_connection_get
+      parameters:
+      - name: org_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Org Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    put:
+      tags:
+      - github
+      summary: Connect GitHub with a token (admins; sealed at rest)
+      operationId: put_connection_api_v1_github_connection_put
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectionIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - github
+      summary: Disconnect GitHub (admins)
+      operationId: delete_connection_api_v1_github_connection_delete
+      parameters:
+      - name: org_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Org Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/github/repositories:
+    get:
+      tags:
+      - github
+      summary: Repositories the token can see (the picker)
+      operationId: list_repositories_api_v1_github_repositories_get
+      parameters:
+      - name: org_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Org Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GitHubRepoOut'
+                title: Response List Repositories Api V1 Github Repositories Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/github/branches:
+    get:
+      tags:
+      - github
+      summary: Branches of one repository
+      operationId: list_branches_api_v1_github_branches_get
+      parameters:
+      - name: org_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Org Id
+      - name: full_name
+        in: query
+        required: true
+        schema:
+          type: string
+          title: Full Name
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+                title: Response List Branches Api V1 Github Branches Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/webhooks/github:
+    post:
+      tags:
+      - github
+      summary: GitHub push webhook (signature-verified, never deploys production)
+      operationId: github_webhook_api_v1_webhooks_github_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Github Webhook Api V1 Webhooks Github Post
+  /api/v1/deployments:
+    get:
+      tags:
+      - deployments
+      summary: Deployment history, newest first
+      operationId: list_deployments_api_v1_deployments_get
+      parameters:
+      - name: org_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Org Id
+      - name: project_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Project Id
+      - name: environment_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Environment Id
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - queued
+            - building
+            - releasing
+            - live
+            - failed
+            - superseded
+            - rolled_back
+            - refused
+            type: string
+          - type: 'null'
+          title: Status
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page_DeploymentOut_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - deployments
+      summary: 'Deploy to a development or staging environment (deployers). Production answers 409 confirmation_required:
+        use /api/v1/confirmations'
+      operationId: create_deployment_api_v1_deployments_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeployRequest'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentDetail'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/deployments/{deployment_id}:
+    get:
+      tags:
+      - deployments
+      summary: One deployment with its steps
+      operationId: get_deployment_api_v1_deployments__deployment_id__get
+      parameters:
+      - name: deployment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Deployment Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentDetail'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/deployments/{deployment_id}/rollback:
+    post:
+      tags:
+      - deployments
+      summary: Restore this earlier release (deployers; production answers 409 confirmation_required)
+      operationId: rollback_api_v1_deployments__deployment_id__rollback_post
+      parameters:
+      - name: deployment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Deployment Id
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentDetail'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/builds:
+    get:
+      tags:
+      - deployments
+      summary: Recent builds
+      operationId: list_builds_api_v1_builds_get
+      parameters:
+      - name: org_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Org Id
+      - name: project_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Project Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BuildOut'
+                title: Response List Builds Api V1 Builds Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - deployments
+      summary: Build a commit without deploying it (deployers)
+      operationId: create_build_api_v1_builds_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BuildRequest'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/builds/{build_id}:
+    get:
+      tags:
+      - deployments
+      summary: One build
+      operationId: get_build_api_v1_builds__build_id__get
+      parameters:
+      - name: build_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Build Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/confirmations:
+    get:
+      tags:
+      - confirmations
+      summary: Production releases awaiting (or past) confirmation
+      operationId: list_confirmations_api_v1_confirmations_get
+      parameters:
+      - name: org_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Org Id
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - pending
+            - executing
+            - executed
+            - failed
+            - cancelled
+            - expired
+            type: string
+          - type: 'null'
+          title: Status
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page_ConfirmationOut_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - confirmations
+      summary: 'Step one: describe a production release exactly (admins). Nothing runs yet'
+      operationId: create_confirmation_api_v1_confirmations_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmationCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfirmationCreated'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/confirmations/{confirmation_id}:
+    get:
+      tags:
+      - confirmations
+      summary: One confirmation
+      operationId: get_confirmation_api_v1_confirmations__confirmation_id__get
+      parameters:
+      - name: confirmation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Confirmation Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfirmationOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/confirmations/{confirmation_id}/begin:
+    post:
+      tags:
+      - confirmations
+      summary: 'Step two: the same person confirms with the one-time token and the digest. The audit entry
+        is committed and the production deployment created in one transaction'
+      operationId: begin_api_v1_confirmations__confirmation_id__begin_post
+      parameters:
+      - name: confirmation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Confirmation Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BeginIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfirmationOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/confirmations/{confirmation_id}/cancel:
+    post:
+      tags:
+      - confirmations
+      summary: Cancel a pending confirmation
+      operationId: cancel_api_v1_confirmations__confirmation_id__cancel_post
+      parameters:
+      - name: confirmation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Confirmation Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfirmationOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/domains:
+    get:
+      tags:
+      - domains
+      summary: Custom domains and their certificates
+      operationId: list_domains_api_v1_domains_get
+      parameters:
+      - name: org_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Org Id
+      - name: project_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Project Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DomainOut'
+                title: Response List Domains Api V1 Domains Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - domains
+      summary: Attach a domain (certificate issued automatically over ACME)
+      operationId: attach_api_v1_domains_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DomainCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/domains/{domain_id}:
+    delete:
+      tags:
+      - domains
+      summary: Detach a domain
+      operationId: detach_api_v1_domains__domain_id__delete
+      parameters:
+      - name: domain_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Domain Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/deployments/{deployment_id}/logs/history:
+    get:
+      tags:
+      - logs
+      summary: A deployment's build, release or runtime log so far
+      operationId: deployment_history_api_v1_deployments__deployment_id__logs_history_get
+      parameters:
+      - name: deployment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Deployment Id
+      - name: kind
+        in: query
+        required: false
+        schema:
+          enum:
+          - build
+          - release
+          - runtime
+          type: string
+          default: release
+          title: Kind
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogPage'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/servers/{server_id}/setup-log:
+    get:
+      tags:
+      - logs
+      summary: The server's registration log
+      operationId: setup_history_api_v1_servers__server_id__setup_log_get
+      parameters:
+      - name: server_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Server Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogPage'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/overview:
+    get:
+      tags:
+      - dashboard
+      summary: Counts, the 14-day series and recent deployments
+      operationId: overview_api_v1_overview_get
+      parameters:
+      - name: org_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Org Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverviewOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/audit:
+    get:
+      tags:
+      - audit
+      summary: The organization's append-only audit log, newest first (admins)
+      operationId: audit_api_v1_audit_get
+      parameters:
+      - name: org_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Org Id
+      - name: action
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          description: Prefix, e.g. deploy. or server.
+          title: Action
+        description: Prefix, e.g. deploy. or server.
+      - name: project_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Project Id
+      - name: actor_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Actor Id
+      - name: target_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Target Id
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page_AuditEntryOut_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/meta:
+    get:
+      tags:
+      - system
+      summary: Version and public configuration
+      operationId: meta_api_v1_meta_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetaOut'
+  /api/v1/system:
+    get:
+      tags:
+      - system
+      summary: Instance state and worker heartbeats (instance administrators)
+      operationId: system_api_v1_system_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemOut'
+  /healthz:
+    get:
+      tags:
+      - system
+      summary: Liveness
+      operationId: healthz_healthz_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  type: string
+                type: object
+                title: Response Healthz Healthz Get
+  /readyz:
+    get:
+      tags:
+      - system
+      summary: 'Readiness: Postgres and Redis reachable'
+      operationId: readyz_readyz_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Readyz Readyz Get
+components:
+  schemas:
+    Ack:
+      properties:
+        ok:
+          type: boolean
+          title: Ok
+          default: true
+        message:
+          type: string
+          title: Message
+          default: ''
+      type: object
+      title: Ack
+    AgentOut:
+      properties:
+        enrolled:
+          type: boolean
+          title: Enrolled
+        online:
+          type: boolean
+          title: Online
+        version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Version
+        hostname:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Hostname
+        enrolled_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Enrolled At
+        last_seen_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Seen At
+      type: object
+      required:
+      - enrolled
+      - online
+      title: AgentOut
+    AuditEntryOut:
+      properties:
+        id:
+          type: integer
+          title: Id
+        at:
+          type: string
+          format: date-time
+          title: At
+        actor_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Actor Id
+        actor_email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Actor Email
+        actor_role:
+          type: string
+          title: Actor Role
+        action:
+          type: string
+          title: Action
+        target_type:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Target Type
+        target_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Target Id
+        details:
+          additionalProperties: true
+          type: object
+          title: Details
+        ip:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ip
+        org_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Org Id
+        project_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Project Id
+      type: object
+      required:
+      - id
+      - at
+      - actor_id
+      - actor_email
+      - actor_role
+      - action
+      - target_type
+      - target_id
+      - details
+      - ip
+      - org_id
+      - project_id
+      title: AuditEntryOut
+    BeginIn:
+      properties:
+        confirm_token:
+          type: string
+          maxLength: 200
+          minLength: 8
+          title: Confirm Token
+        digest:
+          type: string
+          maxLength: 64
+          minLength: 64
+          title: Digest
+          description: The digest shown with the release
+      additionalProperties: false
+      type: object
+      required:
+      - confirm_token
+      - digest
+      title: BeginIn
+    BuildOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        project_id:
+          type: string
+          format: uuid
+          title: Project Id
+        project_name:
+          type: string
+          title: Project Name
+        number:
+          type: integer
+          title: Number
+        branch:
+          type: string
+          title: Branch
+        commit_sha:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Commit Sha
+        commit_message:
+          type: string
+          title: Commit Message
+        commit_author:
+          type: string
+          title: Commit Author
+        status:
+          type: string
+          enum:
+          - queued
+          - cloning
+          - building
+          - pushing
+          - succeeded
+          - failed
+          title: Status
+        image_ref:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Image Ref
+        image_digest:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Image Digest
+        error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error
+        log_lines:
+          type: integer
+          title: Log Lines
+        trigger:
+          type: string
+          title: Trigger
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        started_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Started At
+        finished_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Finished At
+        duration_s:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Duration S
+      type: object
+      required:
+      - id
+      - project_id
+      - project_name
+      - number
+      - branch
+      - commit_sha
+      - commit_message
+      - commit_author
+      - status
+      - image_ref
+      - image_digest
+      - error
+      - log_lines
+      - trigger
+      - created_at
+      - started_at
+      - finished_at
+      - duration_s
+      title: BuildOut
+    BuildRequest:
+      properties:
+        project_id:
+          type: string
+          format: uuid
+          title: Project Id
+        environment_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Environment Id
+          description: Whose build-time variables to use
+        ref:
+          anyOf:
+          - type: string
+            pattern: ^[A-Za-z0-9._/-]{1,255}$
+          - type: 'null'
+          title: Ref
+      additionalProperties: false
+      type: object
+      required:
+      - project_id
+      title: BuildRequest
+    ConfirmationCreate:
+      properties:
+        kind:
+          type: string
+          enum:
+          - deploy
+          - rollback
+          title: Kind
+        environment_id:
+          type: string
+          format: uuid
+          title: Environment Id
+        build_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Build Id
+          description: 'deploy: the successful build to release'
+        deployment_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Deployment Id
+          description: 'rollback: the earlier release to restore'
+      additionalProperties: false
+      type: object
+      required:
+      - kind
+      - environment_id
+      title: ConfirmationCreate
+      description: 'Prepare a production release. Nothing runs: the response describes exactly what
+
+        would, with a one-time token and the digest to send back to ``/begin``.'
+    ConfirmationCreated:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        kind:
+          type: string
+          enum:
+          - deploy
+          - rollback
+          title: Kind
+        status:
+          type: string
+          enum:
+          - pending
+          - executing
+          - executed
+          - failed
+          - cancelled
+          - expired
+          title: Status
+        project_id:
+          type: string
+          format: uuid
+          title: Project Id
+        environment_id:
+          type: string
+          format: uuid
+          title: Environment Id
+        build_id:
+          type: string
+          format: uuid
+          title: Build Id
+        summary:
+          type: string
+          title: Summary
+        payload:
+          additionalProperties: true
+          type: object
+          title: Payload
+          description: Exactly what will run
+        digest:
+          type: string
+          title: Digest
+          description: SHA-256 of the canonical payload; send it back to confirm
+        deployment_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Deployment Id
+        requested_by:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Requested By
+        requested_by_label:
+          type: string
+          title: Requested By Label
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        expires_at:
+          type: string
+          format: date-time
+          title: Expires At
+        decided_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Decided At
+        executed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Executed At
+        result:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Result
+        error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error
+        yours:
+          type: boolean
+          title: Yours
+          description: True when you prepared it (only you can confirm it)
+          default: false
+        confirm_token:
+          type: string
+          title: Confirm Token
+          description: One-time token for the begin call. Returned only here, never again
+      type: object
+      required:
+      - id
+      - kind
+      - status
+      - project_id
+      - environment_id
+      - build_id
+      - summary
+      - payload
+      - digest
+      - deployment_id
+      - requested_by
+      - requested_by_label
+      - created_at
+      - expires_at
+      - confirm_token
+      title: ConfirmationCreated
+    ConfirmationOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        kind:
+          type: string
+          enum:
+          - deploy
+          - rollback
+          title: Kind
+        status:
+          type: string
+          enum:
+          - pending
+          - executing
+          - executed
+          - failed
+          - cancelled
+          - expired
+          title: Status
+        project_id:
+          type: string
+          format: uuid
+          title: Project Id
+        environment_id:
+          type: string
+          format: uuid
+          title: Environment Id
+        build_id:
+          type: string
+          format: uuid
+          title: Build Id
+        summary:
+          type: string
+          title: Summary
+        payload:
+          additionalProperties: true
+          type: object
+          title: Payload
+          description: Exactly what will run
+        digest:
+          type: string
+          title: Digest
+          description: SHA-256 of the canonical payload; send it back to confirm
+        deployment_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Deployment Id
+        requested_by:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Requested By
+        requested_by_label:
+          type: string
+          title: Requested By Label
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        expires_at:
+          type: string
+          format: date-time
+          title: Expires At
+        decided_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Decided At
+        executed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Executed At
+        result:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Result
+        error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error
+        yours:
+          type: boolean
+          title: Yours
+          description: True when you prepared it (only you can confirm it)
+          default: false
+      type: object
+      required:
+      - id
+      - kind
+      - status
+      - project_id
+      - environment_id
+      - build_id
+      - summary
+      - payload
+      - digest
+      - deployment_id
+      - requested_by
+      - requested_by_label
+      - created_at
+      - expires_at
+      title: ConfirmationOut
+    ConnectionIn:
+      properties:
+        org_id:
+          type: string
+          format: uuid
+          title: Org Id
+        token:
+          type: string
+          maxLength: 400
+          minLength: 10
+          title: Token
+      type: object
+      required:
+      - org_id
+      - token
+      title: ConnectionIn
+    ConnectionOut:
+      properties:
+        connected:
+          type: boolean
+          title: Connected
+        login:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Login
+        token_hint:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Token Hint
+          description: The token's last four characters
+        connected_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Connected At
+        api_url:
+          type: string
+          title: Api Url
+      type: object
+      required:
+      - connected
+      - api_url
+      title: ConnectionOut
+    DayPoint:
+      properties:
+        date:
+          type: string
+          title: Date
+        succeeded:
+          type: integer
+          title: Succeeded
+        failed:
+          type: integer
+          title: Failed
+      type: object
+      required:
+      - date
+      - succeeded
+      - failed
+      title: DayPoint
+    DeployRequest:
+      properties:
+        environment_id:
+          type: string
+          format: uuid
+          title: Environment Id
+        ref:
+          anyOf:
+          - type: string
+            pattern: ^[A-Za-z0-9._/-]{1,255}$
+          - type: 'null'
+          title: Ref
+          description: 'Branch or commit; default: the environment''s branch'
+        build_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Build Id
+          description: Release an existing successful build instead of building
+      additionalProperties: false
+      type: object
+      required:
+      - environment_id
+      title: DeployRequest
+      description: 'Deploy to a development or staging environment. Production refuses this route:
+
+        prepare a confirmation instead (``POST /api/v1/confirmations``).'
+    DeploymentDetail:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        org_id:
+          type: string
+          format: uuid
+          title: Org Id
+        project_id:
+          type: string
+          format: uuid
+          title: Project Id
+        project_name:
+          type: string
+          title: Project Name
+        environment_id:
+          type: string
+          format: uuid
+          title: Environment Id
+        environment_name:
+          type: string
+          title: Environment Name
+        environment_kind:
+          type: string
+          title: Environment Kind
+        server_id:
+          type: string
+          format: uuid
+          title: Server Id
+        server_name:
+          type: string
+          title: Server Name
+        number:
+          type: integer
+          title: Number
+        kind:
+          type: string
+          enum:
+          - deploy
+          - rollback
+          title: Kind
+        status:
+          type: string
+          enum:
+          - queued
+          - building
+          - releasing
+          - live
+          - failed
+          - superseded
+          - rolled_back
+          - refused
+          title: Status
+        trigger:
+          type: string
+          title: Trigger
+        build:
+          $ref: '#/components/schemas/BuildOut'
+        confirmation_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Confirmation Id
+        previous_deployment_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Previous Deployment Id
+        rollback_of_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Rollback Of Id
+        container_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Container Name
+        failure_stage:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Failure Stage
+        error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error
+        triggered_by_label:
+          type: string
+          title: Triggered By Label
+        is_current:
+          type: boolean
+          title: Is Current
+        can_rollback_to:
+          type: boolean
+          title: Can Rollback To
+          description: A previous live release of this environment
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        started_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Started At
+        live_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Live At
+        finished_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Finished At
+        duration_s:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Duration S
+        steps:
+          items:
+            $ref: '#/components/schemas/StepOut'
+          type: array
+          title: Steps
+        urls:
+          items:
+            type: string
+          type: array
+          title: Urls
+      type: object
+      required:
+      - id
+      - org_id
+      - project_id
+      - project_name
+      - environment_id
+      - environment_name
+      - environment_kind
+      - server_id
+      - server_name
+      - number
+      - kind
+      - status
+      - trigger
+      - build
+      - confirmation_id
+      - previous_deployment_id
+      - rollback_of_id
+      - container_name
+      - failure_stage
+      - error
+      - triggered_by_label
+      - is_current
+      - can_rollback_to
+      - created_at
+      - started_at
+      - live_at
+      - finished_at
+      - duration_s
+      - steps
+      - urls
+      title: DeploymentDetail
+    DeploymentOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        org_id:
+          type: string
+          format: uuid
+          title: Org Id
+        project_id:
+          type: string
+          format: uuid
+          title: Project Id
+        project_name:
+          type: string
+          title: Project Name
+        environment_id:
+          type: string
+          format: uuid
+          title: Environment Id
+        environment_name:
+          type: string
+          title: Environment Name
+        environment_kind:
+          type: string
+          title: Environment Kind
+        server_id:
+          type: string
+          format: uuid
+          title: Server Id
+        server_name:
+          type: string
+          title: Server Name
+        number:
+          type: integer
+          title: Number
+        kind:
+          type: string
+          enum:
+          - deploy
+          - rollback
+          title: Kind
+        status:
+          type: string
+          enum:
+          - queued
+          - building
+          - releasing
+          - live
+          - failed
+          - superseded
+          - rolled_back
+          - refused
+          title: Status
+        trigger:
+          type: string
+          title: Trigger
+        build:
+          $ref: '#/components/schemas/BuildOut'
+        confirmation_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Confirmation Id
+        previous_deployment_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Previous Deployment Id
+        rollback_of_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Rollback Of Id
+        container_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Container Name
+        failure_stage:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Failure Stage
+        error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error
+        triggered_by_label:
+          type: string
+          title: Triggered By Label
+        is_current:
+          type: boolean
+          title: Is Current
+        can_rollback_to:
+          type: boolean
+          title: Can Rollback To
+          description: A previous live release of this environment
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        started_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Started At
+        live_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Live At
+        finished_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Finished At
+        duration_s:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Duration S
+      type: object
+      required:
+      - id
+      - org_id
+      - project_id
+      - project_name
+      - environment_id
+      - environment_name
+      - environment_kind
+      - server_id
+      - server_name
+      - number
+      - kind
+      - status
+      - trigger
+      - build
+      - confirmation_id
+      - previous_deployment_id
+      - rollback_of_id
+      - container_name
+      - failure_stage
+      - error
+      - triggered_by_label
+      - is_current
+      - can_rollback_to
+      - created_at
+      - started_at
+      - live_at
+      - finished_at
+      - duration_s
+      title: DeploymentOut
+    DomainCreate:
+      properties:
+        environment_id:
+          type: string
+          format: uuid
+          title: Environment Id
+        hostname:
+          type: string
+          maxLength: 253
+          minLength: 3
+          title: Hostname
+      type: object
+      required:
+      - environment_id
+      - hostname
+      title: DomainCreate
+    DomainOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        project_id:
+          type: string
+          format: uuid
+          title: Project Id
+        environment_id:
+          type: string
+          format: uuid
+          title: Environment Id
+        environment_name:
+          type: string
+          title: Environment Name
+        hostname:
+          type: string
+          title: Hostname
+        url:
+          type: string
+          title: Url
+        status:
+          type: string
+          enum:
+          - pending
+          - issuing
+          - active
+          - failed
+          title: Status
+        status_detail:
+          type: string
+          title: Status Detail
+        cert_issuer:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cert Issuer
+        cert_subject:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cert Subject
+        cert_serial:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cert Serial
+        cert_not_before:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Cert Not Before
+        cert_not_after:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Cert Not After
+        cert_checked_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Cert Checked At
+        cert_renewals:
+          type: integer
+          title: Cert Renewals
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - project_id
+      - environment_id
+      - environment_name
+      - hostname
+      - url
+      - status
+      - status_detail
+      - cert_issuer
+      - cert_subject
+      - cert_serial
+      - cert_not_before
+      - cert_not_after
+      - cert_checked_at
+      - cert_renewals
+      - created_at
+      title: DomainOut
+    EnvironmentCreate:
+      properties:
+        name:
+          type: string
+          pattern: ^[a-z][a-z0-9-]{0,30}$
+          title: Name
+        kind:
+          type: string
+          enum:
+          - development
+          - staging
+          - production
+          title: Kind
+        branch:
+          type: string
+          pattern: ^[A-Za-z0-9._/-]{1,255}$
+          title: Branch
+          default: main
+        server_id:
+          type: string
+          format: uuid
+          title: Server Id
+        container_port:
+          type: integer
+          maximum: 65535.0
+          minimum: 1.0
+          title: Container Port
+          default: 8080
+        health_path:
+          type: string
+          maxLength: 255
+          pattern: ^/[^\s]*$
+          title: Health Path
+          default: /
+        auto_deploy:
+          type: boolean
+          title: Auto Deploy
+          description: Deploy on every push to the branch. Refused for production
+          default: false
+      type: object
+      required:
+      - name
+      - kind
+      - server_id
+      title: EnvironmentCreate
+    EnvironmentOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        project_id:
+          type: string
+          format: uuid
+          title: Project Id
+        name:
+          type: string
+          title: Name
+        kind:
+          type: string
+          enum:
+          - development
+          - staging
+          - production
+          title: Kind
+        branch:
+          type: string
+          title: Branch
+        server:
+          $ref: '#/components/schemas/ServerRef'
+        container_port:
+          type: integer
+          title: Container Port
+        health_path:
+          type: string
+          title: Health Path
+        auto_deploy:
+          type: boolean
+          title: Auto Deploy
+        hostname:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Hostname
+        urls:
+          items:
+            type: string
+          type: array
+          title: Urls
+          description: The generated hostname and every attached domain
+        current:
+          anyOf:
+          - $ref: '#/components/schemas/ReleaseSummary'
+          - type: 'null'
+        last_deployment_status:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Last Deployment Status
+        domains:
+          type: integer
+          title: Domains
+          default: 0
+        variables:
+          type: integer
+          title: Variables
+          default: 0
+        requires_confirmation:
+          type: boolean
+          title: Requires Confirmation
+          description: 'Production: every release is confirmed twice'
+      type: object
+      required:
+      - id
+      - project_id
+      - name
+      - kind
+      - branch
+      - server
+      - container_port
+      - health_path
+      - auto_deploy
+      - hostname
+      - urls
+      - current
+      - requires_confirmation
+      title: EnvironmentOut
+    EnvironmentUpdate:
+      properties:
+        branch:
+          anyOf:
+          - type: string
+            pattern: ^[A-Za-z0-9._/-]{1,255}$
+          - type: 'null'
+          title: Branch
+        server_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Server Id
+        container_port:
+          anyOf:
+          - type: integer
+            maximum: 65535.0
+            minimum: 1.0
+          - type: 'null'
+          title: Container Port
+        health_path:
+          anyOf:
+          - type: string
+            maxLength: 255
+            pattern: ^/[^\s]*$
+          - type: 'null'
+          title: Health Path
+        auto_deploy:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Auto Deploy
+      type: object
+      title: EnvironmentUpdate
+    GitHubRepoOut:
+      properties:
+        full_name:
+          type: string
+          title: Full Name
+        html_url:
+          type: string
+          title: Html Url
+        default_branch:
+          type: string
+          title: Default Branch
+        private:
+          type: boolean
+          title: Private
+        description:
+          type: string
+          title: Description
+        pushed_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Pushed At
+        can_create_webhook:
+          type: boolean
+          title: Can Create Webhook
+      type: object
+      required:
+      - full_name
+      - html_url
+      - default_branch
+      - private
+      - description
+      - pushed_at
+      - can_create_webhook
+      title: GitHubRepoOut
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    InstallCommand:
+      properties:
+        command:
+          type: string
+          title: Command
+          description: Run as root on the server
+        expires_at:
+          type: string
+          format: date-time
+          title: Expires At
+      type: object
+      required:
+      - command
+      - expires_at
+      title: InstallCommand
+    LogLineOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        ts:
+          type: string
+          title: Ts
+        stream:
+          type: string
+          title: Stream
+        text:
+          type: string
+          title: Text
+      type: object
+      required:
+      - id
+      - ts
+      - stream
+      - text
+      title: LogLineOut
+    LogPage:
+      properties:
+        lines:
+          items:
+            $ref: '#/components/schemas/LogLineOut'
+          type: array
+          title: Lines
+        done:
+          type: boolean
+          title: Done
+        source:
+          type: string
+          enum:
+          - live
+          - archive
+          title: Source
+      type: object
+      required:
+      - lines
+      - done
+      - source
+      title: LogPage
+    LoginRequest:
+      properties:
+        email:
+          type: string
+          maxLength: 320
+          pattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+          title: Email
+        password:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Password
+      type: object
+      required:
+      - email
+      - password
+      title: LoginRequest
+    MemberAdd:
+      properties:
+        email:
+          type: string
+          maxLength: 320
+          pattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+          title: Email
+        role:
+          type: string
+          enum:
+          - viewer
+          - deployer
+          - admin
+          title: Role
+          default: viewer
+        name:
+          anyOf:
+          - type: string
+            maxLength: 200
+            minLength: 1
+          - type: 'null'
+          title: Name
+        password:
+          anyOf:
+          - type: string
+            maxLength: 200
+            minLength: 10
+          - type: 'null'
+          title: Password
+      type: object
+      required:
+      - email
+      title: MemberAdd
+      description: Add a person by email. A new account needs a name and a temporary password.
+    MemberOut:
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          title: User Id
+        email:
+          type: string
+          title: Email
+        name:
+          type: string
+          title: Name
+        role:
+          type: string
+          enum:
+          - viewer
+          - deployer
+          - admin
+          title: Role
+        joined_at:
+          type: string
+          format: date-time
+          title: Joined At
+        last_login_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Login At
+      type: object
+      required:
+      - user_id
+      - email
+      - name
+      - role
+      - joined_at
+      title: MemberOut
+    MemberUpdate:
+      properties:
+        role:
+          type: string
+          enum:
+          - viewer
+          - deployer
+          - admin
+          title: Role
+      type: object
+      required:
+      - role
+      title: MemberUpdate
+    MetaOut:
+      properties:
+        name:
+          type: string
+          title: Name
+        version:
+          type: string
+          title: Version
+        github_api_url:
+          type: string
+          title: Github Api Url
+        acme_directory_url:
+          type: string
+          title: Acme Directory Url
+        registry_host:
+          type: string
+          title: Registry Host
+        confirmation_ttl_s:
+          type: integer
+          title: Confirmation Ttl S
+      type: object
+      required:
+      - name
+      - version
+      - github_api_url
+      - acme_directory_url
+      - registry_host
+      - confirmation_ttl_s
+      title: MetaOut
+    OrgCreate:
+      properties:
+        name:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Name
+      type: object
+      required:
+      - name
+      title: OrgCreate
+    OrgOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        slug:
+          type: string
+          title: Slug
+        role:
+          type: string
+          enum:
+          - viewer
+          - deployer
+          - admin
+          title: Role
+          description: Your role in this organization
+        members:
+          type: integer
+          title: Members
+          default: 0
+        servers:
+          type: integer
+          title: Servers
+          default: 0
+        projects:
+          type: integer
+          title: Projects
+          default: 0
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - name
+      - slug
+      - role
+      - created_at
+      title: OrgOut
+    OrgUpdate:
+      properties:
+        name:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Name
+      type: object
+      required:
+      - name
+      title: OrgUpdate
+    OverviewCounts:
+      properties:
+        servers:
+          type: integer
+          title: Servers
+        servers_ready:
+          type: integer
+          title: Servers Ready
+        projects:
+          type: integer
+          title: Projects
+        environments:
+          type: integer
+          title: Environments
+        live_environments:
+          type: integer
+          title: Live Environments
+        deployments_7d:
+          type: integer
+          title: Deployments 7D
+        succeeded_7d:
+          type: integer
+          title: Succeeded 7D
+        failed_7d:
+          type: integer
+          title: Failed 7D
+        rollbacks_7d:
+          type: integer
+          title: Rollbacks 7D
+        success_rate_7d:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Success Rate 7D
+        median_release_s:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Median Release S
+        pending_confirmations:
+          type: integer
+          title: Pending Confirmations
+        domains:
+          type: integer
+          title: Domains
+        domains_active:
+          type: integer
+          title: Domains Active
+      type: object
+      required:
+      - servers
+      - servers_ready
+      - projects
+      - environments
+      - live_environments
+      - deployments_7d
+      - succeeded_7d
+      - failed_7d
+      - rollbacks_7d
+      - success_rate_7d
+      - median_release_s
+      - pending_confirmations
+      - domains
+      - domains_active
+      title: OverviewCounts
+    OverviewOut:
+      properties:
+        counts:
+          $ref: '#/components/schemas/OverviewCounts'
+        series:
+          items:
+            $ref: '#/components/schemas/DayPoint'
+          type: array
+          title: Series
+        recent:
+          items:
+            $ref: '#/components/schemas/DeploymentOut'
+          type: array
+          title: Recent
+      type: object
+      required:
+      - counts
+      - series
+      - recent
+      title: OverviewOut
+    Page_AuditEntryOut_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AuditEntryOut'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+          description: Pass as ?cursor= to fetch the next page
+      type: object
+      required:
+      - items
+      title: Page[AuditEntryOut]
+    Page_ConfirmationOut_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ConfirmationOut'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+          description: Pass as ?cursor= to fetch the next page
+      type: object
+      required:
+      - items
+      title: Page[ConfirmationOut]
+    Page_DeploymentOut_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/DeploymentOut'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+          description: Pass as ?cursor= to fetch the next page
+      type: object
+      required:
+      - items
+      title: Page[DeploymentOut]
+    PasswordChange:
+      properties:
+        current_password:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Current Password
+        new_password:
+          type: string
+          maxLength: 200
+          minLength: 10
+          title: New Password
+      type: object
+      required:
+      - current_password
+      - new_password
+      title: PasswordChange
+    ProjectCreate:
+      properties:
+        org_id:
+          type: string
+          format: uuid
+          title: Org Id
+        name:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Name
+        description:
+          type: string
+          maxLength: 2000
+          title: Description
+          default: ''
+      type: object
+      required:
+      - org_id
+      - name
+      title: ProjectCreate
+    ProjectOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        org_id:
+          type: string
+          format: uuid
+          title: Org Id
+        name:
+          type: string
+          title: Name
+        slug:
+          type: string
+          title: Slug
+        description:
+          type: string
+          title: Description
+        repository:
+          anyOf:
+          - $ref: '#/components/schemas/RepositoryOut'
+          - type: 'null'
+        environments:
+          items:
+            $ref: '#/components/schemas/EnvironmentOut'
+          type: array
+          title: Environments
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - org_id
+      - name
+      - slug
+      - description
+      - repository
+      - environments
+      - created_at
+      title: ProjectOut
+    ProjectUpdate:
+      properties:
+        name:
+          anyOf:
+          - type: string
+            maxLength: 120
+            minLength: 1
+          - type: 'null'
+          title: Name
+        description:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Description
+      type: object
+      title: ProjectUpdate
+    ReleaseSummary:
+      properties:
+        deployment_id:
+          type: string
+          format: uuid
+          title: Deployment Id
+        number:
+          type: integer
+          title: Number
+        status:
+          type: string
+          title: Status
+        build_number:
+          type: integer
+          title: Build Number
+        commit_sha:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Commit Sha
+        commit_message:
+          type: string
+          title: Commit Message
+        image_digest:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Image Digest
+        live_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Live At
+      type: object
+      required:
+      - deployment_id
+      - number
+      - status
+      - build_number
+      - commit_sha
+      - commit_message
+      - image_digest
+      - live_at
+      title: ReleaseSummary
+    RepositoryConnect:
+      properties:
+        full_name:
+          type: string
+          pattern: ^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$
+          title: Full Name
+        dockerfile_path:
+          type: string
+          maxLength: 255
+          pattern: ^[^\s]+$
+          title: Dockerfile Path
+          default: Dockerfile
+        build_context:
+          type: string
+          maxLength: 255
+          pattern: ^[^\s]+$
+          title: Build Context
+          default: .
+      type: object
+      required:
+      - full_name
+      title: RepositoryConnect
+    RepositoryOut:
+      properties:
+        full_name:
+          type: string
+          title: Full Name
+        html_url:
+          type: string
+          title: Html Url
+        default_branch:
+          type: string
+          title: Default Branch
+        private:
+          type: boolean
+          title: Private
+        dockerfile_path:
+          type: string
+          title: Dockerfile Path
+        build_context:
+          type: string
+          title: Build Context
+        webhook_active:
+          type: boolean
+          title: Webhook Active
+        webhook_error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Webhook Error
+      type: object
+      required:
+      - full_name
+      - html_url
+      - default_branch
+      - private
+      - dockerfile_path
+      - build_context
+      - webhook_active
+      - webhook_error
+      title: RepositoryOut
+    ServerCreate:
+      properties:
+        org_id:
+          type: string
+          format: uuid
+          title: Org Id
+        name:
+          type: string
+          maxLength: 64
+          minLength: 1
+          pattern: ^[A-Za-z0-9][A-Za-z0-9 ._-]*$
+          title: Name
+        host:
+          type: string
+          maxLength: 253
+          minLength: 1
+          title: Host
+          description: IP address or DNS name
+        port:
+          type: integer
+          maximum: 65535.0
+          minimum: 1.0
+          title: Port
+          default: 22
+        username:
+          type: string
+          maxLength: 64
+          minLength: 1
+          pattern: ^[a-z_][a-z0-9_.-]*$
+          title: Username
+          default: root
+        private_key:
+          anyOf:
+          - type: string
+            maxLength: 20000
+          - type: 'null'
+          title: Private Key
+          description: Your own unencrypted private key. Leave empty and DeployOne generates a key pair;
+            you then add its public key to the server's authorized_keys
+        labels:
+          items:
+            type: string
+          type: array
+          maxItems: 20
+          title: Labels
+        base_domain:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Base Domain
+          description: A wildcard DNS name pointing at this server (optional)
+      type: object
+      required:
+      - org_id
+      - name
+      - host
+      title: ServerCreate
+    ServerHealth:
+      properties:
+        server_id:
+          type: string
+          format: uuid
+          title: Server Id
+        status:
+          type: string
+          enum:
+          - pending
+          - connecting
+          - installing
+          - ready
+          - offline
+          - failed
+          title: Status
+        agent_online:
+          type: boolean
+          title: Agent Online
+        checked_live:
+          type: boolean
+          title: Checked Live
+          description: True when this answer came from the agent just now
+        docker:
+          additionalProperties: true
+          type: object
+          title: Docker
+        last_seen_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Seen At
+      type: object
+      required:
+      - server_id
+      - status
+      - agent_online
+      - checked_live
+      - docker
+      - last_seen_at
+      title: ServerHealth
+    ServerOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        org_id:
+          type: string
+          format: uuid
+          title: Org Id
+        name:
+          type: string
+          title: Name
+        host:
+          type: string
+          title: Host
+        port:
+          type: integer
+          title: Port
+        username:
+          type: string
+          title: Username
+        key_source:
+          type: string
+          enum:
+          - generated
+          - provided
+          title: Key Source
+        ssh_public_key:
+          type: string
+          title: Ssh Public Key
+          description: Add this to the server's authorized_keys
+        authorize_command:
+          type: string
+          title: Authorize Command
+          description: One line that adds the key on the server
+        host_key_fingerprint:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Host Key Fingerprint
+        status:
+          type: string
+          enum:
+          - pending
+          - connecting
+          - installing
+          - ready
+          - offline
+          - failed
+          title: Status
+        status_detail:
+          type: string
+          title: Status Detail
+        os_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Os Name
+        arch:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Arch
+        docker_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Docker Version
+        labels:
+          items:
+            type: string
+          type: array
+          title: Labels
+        base_domain:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Base Domain
+        agent:
+          $ref: '#/components/schemas/AgentOut'
+        environments:
+          type: integer
+          title: Environments
+          default: 0
+        containers:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Containers
+        last_seen_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Seen At
+        setup_started_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Setup Started At
+        setup_finished_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Setup Finished At
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - org_id
+      - name
+      - host
+      - port
+      - username
+      - key_source
+      - ssh_public_key
+      - authorize_command
+      - host_key_fingerprint
+      - status
+      - status_detail
+      - os_name
+      - arch
+      - docker_version
+      - labels
+      - base_domain
+      - agent
+      - last_seen_at
+      - setup_started_at
+      - setup_finished_at
+      - created_at
+      title: ServerOut
+    ServerRef:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        status:
+          type: string
+          title: Status
+      type: object
+      required:
+      - id
+      - name
+      - status
+      title: ServerRef
+    ServerUpdate:
+      properties:
+        name:
+          anyOf:
+          - type: string
+            maxLength: 64
+            minLength: 1
+          - type: 'null'
+          title: Name
+        labels:
+          anyOf:
+          - items:
+              type: string
+            type: array
+            maxItems: 20
+          - type: 'null'
+          title: Labels
+        base_domain:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Base Domain
+      type: object
+      title: ServerUpdate
+    SessionOut:
+      properties:
+        user:
+          anyOf:
+          - $ref: '#/components/schemas/UserOut'
+          - type: 'null'
+      type: object
+      required:
+      - user
+      title: SessionOut
+    SignInOut:
+      properties:
+        user:
+          $ref: '#/components/schemas/UserOut'
+        session_token:
+          type: string
+          title: Session Token
+          description: 'Send as Authorization: Bearer <token>'
+        expires_in_s:
+          type: integer
+          title: Expires In S
+      type: object
+      required:
+      - user
+      - session_token
+      - expires_in_s
+      title: SignInOut
+    StepOut:
+      properties:
+        op:
+          type: string
+          title: Op
+        status:
+          type: string
+          title: Status
+        error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        finished_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Finished At
+      type: object
+      required:
+      - op
+      - status
+      - error
+      - created_at
+      - finished_at
+      title: StepOut
+    SystemOut:
+      properties:
+        version:
+          type: string
+          title: Version
+        environment:
+          type: string
+          title: Environment
+        storage:
+          type: string
+          title: Storage
+        key_mode:
+          type: string
+          title: Key Mode
+        builder_reachable:
+          type: boolean
+          title: Builder Reachable
+        workers:
+          items:
+            $ref: '#/components/schemas/WorkerOut'
+          type: array
+          title: Workers
+        counts:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Counts
+      type: object
+      required:
+      - version
+      - environment
+      - storage
+      - key_mode
+      - builder_reachable
+      - workers
+      - counts
+      title: SystemOut
+    UserOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        email:
+          type: string
+          title: Email
+        name:
+          type: string
+          title: Name
+        role:
+          type: string
+          enum:
+          - user
+          - admin
+          title: Role
+          description: admin is an instance administrator
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - email
+      - name
+      - role
+      - created_at
+      title: UserOut
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+    VariableIn:
+      properties:
+        key:
+          type: string
+          pattern: ^[A-Za-z_][A-Za-z0-9_]{0,127}$
+          title: Key
+        value:
+          type: string
+          maxLength: 32000
+          title: Value
+        is_secret:
+          type: boolean
+          title: Is Secret
+          default: false
+        build_time:
+          type: boolean
+          title: Build Time
+          description: Also pass it to docker build as a build argument (not for secrets)
+          default: false
+      type: object
+      required:
+      - key
+      - value
+      title: VariableIn
+    VariableOut:
+      properties:
+        key:
+          type: string
+          title: Key
+        value:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Value
+          description: 'Null for secrets: their value is never returned'
+        is_secret:
+          type: boolean
+          title: Is Secret
+        build_time:
+          type: boolean
+          title: Build Time
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - key
+      - value
+      - is_secret
+      - build_time
+      - updated_at
+      title: VariableOut
+    WorkerOut:
+      properties:
+        name:
+          type: string
+          title: Name
+        started_at:
+          type: string
+          format: date-time
+          title: Started At
+        last_seen_at:
+          type: string
+          format: date-time
+          title: Last Seen At
+        alive:
+          type: boolean
+          title: Alive
+        version:
+          type: string
+          title: Version
+        stats:
+          additionalProperties: true
+          type: object
+          title: Stats
+      type: object
+      required:
+      - name
+      - started_at
+      - last_seen_at
+      - alive
+      - version
+      - stats
+      title: WorkerOut
+servers:
+- url: http://localhost:6230
+  description: Local (make up)

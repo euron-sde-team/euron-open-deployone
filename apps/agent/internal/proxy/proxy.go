@@ -212,7 +212,21 @@ func (r Route) Render() string {
 	return b.String()
 }
 
-// Write writes the route atomically (Traefik never reads a half-written file).
+var hostRule = regexp.MustCompile("Host\\(`([^`]+)`\\)")
+
+// HostsIn lists the hostnames a rendered route file routes.
+func HostsIn(content string) []string {
+	var out []string
+	for _, m := range hostRule.FindAllStringSubmatch(content, -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
+
+// Write writes the route atomically (Traefik never reads a half-written file). A hostname
+// is routed by exactly one route: any other route file that claims one of these hosts
+// (left behind by an earlier installation, or an environment that moved) is removed, so
+// the proxy never has two routers for one host.
 func (m *Manager) Write(r Route) error {
 	if err := r.Validate(); err != nil {
 		return err
@@ -220,7 +234,39 @@ func (m *Manager) Write(r Route) error {
 	if err := os.MkdirAll(m.dir("dynamic"), 0o700); err != nil {
 		return err
 	}
-	return writeAtomic(m.dir("dynamic", r.ID+".yml"), []byte(r.Render()), 0o644)
+	if err := writeAtomic(m.dir("dynamic", r.ID+".yml"), []byte(r.Render()), 0o644); err != nil {
+		return err
+	}
+	return m.dropConflicts(r)
+}
+
+func (m *Manager) dropConflicts(r Route) error {
+	entries, err := os.ReadDir(m.dir("dynamic"))
+	if err != nil {
+		return err
+	}
+	mine := map[string]bool{}
+	for _, h := range r.Hosts {
+		mine[h] = true
+	}
+	for _, e := range entries {
+		if e.IsDir() || e.Name() == r.ID+".yml" || !strings.HasSuffix(e.Name(), ".yml") {
+			continue
+		}
+		raw, err := os.ReadFile(m.dir("dynamic", e.Name()))
+		if err != nil {
+			continue
+		}
+		for _, h := range HostsIn(string(raw)) {
+			if mine[h] {
+				if err := os.Remove(m.dir("dynamic", e.Name())); err != nil && !os.IsNotExist(err) {
+					return err
+				}
+				break
+			}
+		}
+	}
+	return nil
 }
 
 // Delete removes a route.

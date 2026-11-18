@@ -125,14 +125,16 @@ async def install_sh(
     container: ContainerDep, session: SessionDep, token: str = Query(min_length=10, max_length=200)
 ) -> PlainTextResponse:
     agent = await agent_by_enrollment(session, token_hash(token))
+    server_id = agent.server_id if agent is not None else None
+    # Release the row lock at once: this only reads the token, it does not consume it.
     await session.rollback()
-    if agent is None:
+    if server_id is None:
         raise NotFoundError("This install link expired or was already used. Create a new one")
     s = container.settings
     body = scripts.install_script(
         gateway_url=s.agent_gateway_url,
         enrollment_token=token,
-        server_id=str(agent.server_id),
+        server_id=str(server_id),
         allowed_registries=[s.registry_host],
         registry_host=s.registry_host,
         registry_insecure=s.registry_insecure,

@@ -200,7 +200,10 @@ services:
   # A second ACME CA for the test suites: 20-minute certificates, so automatic renewal
   # happens within a test run.
   pebble-short:
-    image: ghcr.io/letsencrypt/pebble:2.8.0
+    build:
+      context: .
+      dockerfile: ../../infra/docker/pebble-short.Dockerfile
+    image: deployone-pebble-short:local
     profiles: ["test"]
     command: ["-config", "/etc/pebble/config.json", "-dnsserver", "challtestsrv:8053"]
     environment:

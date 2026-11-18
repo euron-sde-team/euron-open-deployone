@@ -194,9 +194,17 @@ def install_script(
 # Euron Open DeployOne: install the server agent. Run as root.
 set -e
 if [ "$(id -u)" != 0 ]; then echo "run this as root (sudo sh)" >&2; exit 1; fi
+# Each step runs in its own subshell: their early "exit 0" (nothing to do) must not end
+# this script.
+(
 {install_docker()}
+)
+(
 {configure_registry(registry_host, registry_insecure)}
+)
+(
 {START_DOCKER}
+)
 case "$(uname -m)" in
   x86_64|amd64) ARCH=amd64 ;;
   aarch64|arm64) ARCH=arm64 ;;
@@ -213,6 +221,8 @@ rm -f "$TMP"
 mkdir -p /etc/deployone
 umask 077
 printf '%s\\n' {shlex.quote(config)} > {AGENT_CONFIG}
+(
 {start_agent()}
+)
 echo "DeployOne agent installed; it enrolls with the control plane in a few seconds."
 """

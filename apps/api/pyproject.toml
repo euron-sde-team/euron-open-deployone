@@ -66,7 +66,7 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "S", "A", "C4", "SIM", "RUF", "ASY
 ignore = ["S101", "B008", "RUF012", "RUF001"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["N803", "S105", "S106", "S108", "S311", "S603", "S607", "S608", "E501", "PT018", "PT022", "PT011", "S110", "ASYNC109", "ASYNC110", "ASYNC221", "ASYNC230", "ASYNC251"]
+"tests/**" = ["B017", "N803", "S105", "S106", "S108", "S311", "S603", "S607", "S608", "E501", "PT018", "PT022", "PT011", "S110", "ASYNC109", "ASYNC110", "ASYNC221", "ASYNC230", "ASYNC251"]
 # Pytest style rules do not apply outside tests (asserts there narrow types).
 "src/**" = ["PT"]
 "src/deployone/migrations/**" = ["E501", "UP", "I"]
@@ -91,6 +91,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
 testpaths = ["tests"]
+pythonpath = ["."]
 markers = [
   "integration: needs Postgres, Redis and Floci (make test-integration)",
   "deploy: needs the build daemon, the registry, the ACME test CA and the test server (make test-integration)",
