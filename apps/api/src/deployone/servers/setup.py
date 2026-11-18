@@ -150,8 +150,10 @@ async def run_setup(container: Container, server_id: uuid.UUID) -> str:
                 status_detail="Connected over SSH, preparing Docker",
             )
             await out.step("Detecting the operating system")
-            facts = (await _sh(shell, out, scripts.DETECT, sudo=False)).splitlines()
+            facts = (await _sh(shell, out, scripts.DETECT, sudo=False, echo=False)).splitlines()
             kernel, machine, os_name, uid = ([*facts, "", "", "", ""])[:4]
+            who = "root" if uid.strip() == "0" else f"uid {uid.strip()}, using sudo"
+            await out.line(f"{os_name.strip()} ({kernel.strip()} {machine.strip()}), as {who}")
             if kernel.strip() != "Linux":
                 raise SetupFailedError(
                     f"DeployOne needs a Linux server, this is {kernel}", "unsupported_os"

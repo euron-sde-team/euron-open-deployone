@@ -6,7 +6,7 @@ import * as React from "react";
 import { CopyButton } from "@/components/copy-button";
 import { Hint } from "@/components/hint";
 import type { ConfirmationOut } from "@/lib/api/types";
-import { formatRelative, shortSha } from "@/lib/format";
+import { formatRelative, plural, shortSha } from "@/lib/format";
 
 interface Payload {
   kind?: string;
@@ -50,7 +50,7 @@ export function ReleaseReview({ c }: { c: ConfirmationOut }) {
       </Row>
       <Row icon={KeyRoundIcon} label="Configuration">
         <span>
-          {p.configuration?.variables?.length ?? 0} variables ({p.configuration?.variables?.join(", ") || "none"}), {p.configuration?.secrets?.length ?? 0} secrets (
+          {plural(p.configuration?.variables?.length ?? 0, "variable")} ({p.configuration?.variables?.join(", ") || "none"}), {plural(p.configuration?.secrets?.length ?? 0, "secret")} (
           {p.configuration?.secrets?.join(", ") || "none"})
         </span>
       </Row>

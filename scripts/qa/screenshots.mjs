@@ -6,10 +6,10 @@
  *
  * Writes docs/assets/screenshots/NN-name.png and scripts/qa/output/tour/NN.png.
  *
- * Signs in through the real login form (the session is an httpOnly cookie). The release
- * confirmation and the Approvals captures prepare a real production release through the
- * dashboard: step 1 runs, nothing is released, and the pending confirmation expires on its
- * own (CONFIRMATION_TTL_S).
+ * Signs in through the real login form (the session is an httpOnly cookie). Releases left
+ * pending are cancelled first; the release confirmation and the Approvals captures then
+ * prepare a real production release through the dashboard: step 1 runs, nothing is
+ * released, and the pending confirmation expires on its own (CONFIRMATION_TTL_S).
  */
 import { mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -57,6 +57,16 @@ async function api(cookie, url) {
   return resp.json();
 }
 
+/** Cancel releases left pending (the seed leaves one), so Approvals shows the one this
+ * run prepares, in the browser tab that holds its token. */
+async function cancelPending(cookie, orgId) {
+  const page = await api(cookie, `/api/v1/confirmations?org_id=${orgId}&status=pending&limit=50`);
+  for (const c of page.items) {
+    const resp = await fetch(`${BASE}/api/v1/confirmations/${c.id}/cancel`, { method: "POST", headers: { cookie } });
+    if (!resp.ok) throw new Error(`cancel ${c.id}: ${resp.status} ${await resp.text()}`);
+  }
+}
+
 async function resolveIds() {
   const cookie = await loginCookie(ADMIN);
   const org = (await api(cookie, "/api/v1/orgs")).find((o) => o.name === "Northwind Labs");
@@ -69,6 +79,7 @@ async function resolveIds() {
     if (!v) throw new Error(`the demo has no ${what}: run make demo on a fresh stack`);
     return v;
   };
+  await cancelPending(cookie, org.id);
   return {
     shop: need(projects.find((p) => p.slug === "storefront")?.id, "storefront project"),
     edge: need(servers[0]?.id, "server"),

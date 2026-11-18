@@ -41,6 +41,7 @@ from deployone.core import metrics, queue
 from deployone.core.container import Container
 from deployone.core.locks import advisory_lock, route_lock_name
 from deployone.core.scope import OrgScope, locate_org
+from deployone.core.text import plural
 from deployone.deployments.models import Deployment
 from deployone.deployments.service import DeploymentRepository
 from deployone.domains.models import Domain
@@ -245,8 +246,8 @@ class Release:
                 stage="pull",
             )
             await self.say(
-                f"Starting {name} (port {port}, {len(config.plain)} variables, "
-                f"{len(config.secrets)} secrets)"
+                f"Starting {name} (port {port}, {plural(len(config.plain), 'variable')}, "
+                f"{plural(len(config.secrets), 'secret')})"
             )
             env_plain = {
                 **config.plain,
