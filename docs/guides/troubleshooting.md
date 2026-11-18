@@ -123,6 +123,14 @@ normal. Follow it with `make logs SERVICE=worker`. If it failed halfway, a secon
 finds the organization and stops without finishing it, so start clean with `make down && make up
 && make demo`.
 
+If setup fails with "The server agent did not pick this up in time" and the agent log
+(`docker exec deployone-vps-1-1 cat /var/log/deployone-agent.log`) shows the job finishing
+many minutes after it was delivered, the Docker VM was suspended (a laptop going to sleep
+pauses every container, and agent jobs expire after `AGENT_JOB_TTL_S`, 300 s). On macOS,
+`caffeinate -i make demo` keeps the machine awake for the run. A first run also pulls the
+Traefik image from Docker Hub onto the stand-in VPS; an `unauthorized` or rate-limit answer
+from Docker Hub there is transient, so retry later.
+
 ## "`make e2e` or `make qa` cannot sign in"
 
 Both need `make demo` first and read `DEPLOYONE_DEMO_PASSWORD` from `deploy/compose/.env`. If you
