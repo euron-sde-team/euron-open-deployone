@@ -30,7 +30,7 @@ func UntilHealthy(ctx context.Context, url string, alive func() (bool, error)) (
 		resp, err := client.Do(req)
 		if err == nil {
 			body, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			if resp.StatusCode < 400 {
 				return HTTPResult{Status: resp.StatusCode, Attempts: attempt, Body: string(body)}, nil
 			}
@@ -74,7 +74,7 @@ func ThroughProxy(ctx context.Context, scheme, host, path string) (HTTPResult, e
 		resp, err := client.Do(req)
 		if err == nil {
 			body, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			if resp.StatusCode < 400 {
 				return HTTPResult{Status: resp.StatusCode, Attempts: attempt, Body: string(body)}, nil
 			}

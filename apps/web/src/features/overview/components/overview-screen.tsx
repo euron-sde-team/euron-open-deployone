@@ -13,7 +13,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DeploymentRow } from "@/features/deployments/components/deployment-row";
 import { useCurrentOrg } from "@/features/orgs/api";
-import { formatDuration, formatPercent } from "@/lib/format";
+import { formatDuration, formatPercent, plural } from "@/lib/format";
 
 import { useOverview } from "../api";
 
@@ -48,7 +48,7 @@ export function OverviewScreen() {
               loading={!c}
               value={c ? formatPercent(c.success_rate_7d) : ""}
               tone={c && (c.success_rate_7d ?? 100) < 80 ? "warn" : "good"}
-              detail={c ? `${c.succeeded_7d} live, ${c.failed_7d} failed, ${c.rollbacks_7d} rollbacks` : ""}
+              detail={c ? `${c.succeeded_7d} live, ${c.failed_7d} failed, ${plural(c.rollbacks_7d, "rollback")}` : ""}
             />
             <Stat
               label="Awaiting confirmation"
@@ -72,8 +72,8 @@ export function OverviewScreen() {
                       <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: "var(--chart-axis)" }} />
                       <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: "var(--chart-axis)" }} />
                       <Tooltip cursor={{ fill: "var(--accent)" }} contentStyle={{ background: "var(--popover)", border: "none", borderRadius: 10, boxShadow: "var(--elev-3)", fontSize: 12 }} />
-                      <Bar dataKey="succeeded" name="Live" stackId="a" fill="var(--series-1)" radius={[0, 0, 0, 0]} />
-                      <Bar dataKey="failed" name="Failed" stackId="a" fill="var(--danger)" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="succeeded" name="Live" stackId="a" fill="var(--series-1)" isAnimationActive={false} />
+                      <Bar dataKey="failed" name="Failed" stackId="a" fill="var(--danger)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
                     </BarChart>
                   </ResponsiveContainer>
                 )}

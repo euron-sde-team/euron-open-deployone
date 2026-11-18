@@ -129,7 +129,7 @@ export function LogViewer({
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Filter lines"
             aria-label="Filter log lines"
-            className="h-7 border-0 bg-white/5 pl-7 text-[12px] text-code-fg placeholder:text-code-muted"
+            className="h-7 border-transparent bg-white/5 pl-7 text-[12px] text-code-fg shadow-none placeholder:text-code-muted"
           />
         </div>
         <button

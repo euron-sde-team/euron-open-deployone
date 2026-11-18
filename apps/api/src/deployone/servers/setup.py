@@ -83,13 +83,20 @@ async def _status(
 
 
 async def _sh(
-    shell: Shell, out: SetupLog, command: str, *, sudo: bool, timeout_s: float | None = None
+    shell: Shell,
+    out: SetupLog,
+    command: str,
+    *,
+    sudo: bool,
+    timeout_s: float | None = None,
+    echo: bool = True,
 ) -> str:
     wrapped = f"sh -c {shlex.quote(command)}"
     if sudo:
         wrapped = f"sudo -n {wrapped}"
     result = await shell.run(wrapped, timeout_s=timeout_s)
-    for row in result.output.splitlines()[-80:]:
+    shown = result.output if echo or not result.ok else ""
+    for row in shown.splitlines()[-80:]:
         await out.line(row, "stdout" if result.ok else "stderr")
     if not result.ok:
         raise SetupFailedError(
@@ -182,7 +189,9 @@ async def run_setup(container: Container, server_id: uuid.UUID) -> str:
                 await _sh(shell, out, start, sudo=sudo, timeout_s=120)
 
             await out.step("Health-checking Docker")
-            info = json.loads(await _sh(shell, out, scripts.DOCKER_INFO, sudo=sudo) or "{}")
+            info = json.loads(
+                await _sh(shell, out, scripts.DOCKER_INFO, sudo=sudo, echo=False) or "{}"
+            )
             version = str(info.get("ServerVersion") or "")
             if not version:
                 raise SetupFailedError(

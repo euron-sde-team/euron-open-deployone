@@ -73,7 +73,7 @@ export function ProjectDetailScreen({ id }: { id: string }) {
             ) : (
               "No repository connected"
             )}
-            {p.description && <span className="text-faint">, {p.description}</span>}
+            {p.description && <span className="ml-2 text-faint">{p.description}</span>}
           </span>
         }
         actions={
