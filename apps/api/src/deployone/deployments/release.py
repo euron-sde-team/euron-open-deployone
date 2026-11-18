@@ -18,6 +18,7 @@ The order guarantees the live release is never touched until its replacement is 
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import re
 import time
@@ -38,6 +39,7 @@ from deployone.builds.models import Build
 from deployone.confirmations.models import Confirmation
 from deployone.core import metrics, queue
 from deployone.core.container import Container
+from deployone.core.locks import advisory_lock, route_lock_name
 from deployone.core.scope import OrgScope, locate_org
 from deployone.deployments.models import Deployment
 from deployone.deployments.service import DeploymentRepository
@@ -205,6 +207,9 @@ class Release:
         self.redactor = Redactor(config.secrets)
         outcome, error, stage = "failed", None, None
         name = container_name(project_slug, env_name, number)
+        # Held from the moment this release touches the proxy until it is recorded live
+        # (or failed), so a domain change cannot write the route from a stale release.
+        route_guard = contextlib.AsyncExitStack()
         try:
             b = await self._ensure_build(build_id)
             await self._set(status="releasing")
@@ -306,6 +311,22 @@ class Release:
                 f"Healthy: HTTP {health.get('status')} after {health.get('attempts', 1)} attempt(s)"
             )
             if hosts:
+                await route_guard.enter_async_context(
+                    advisory_lock(self.c.db, route_lock_name(env_id))
+                )
+                async with self.c.db.sessionmaker() as session:
+                    hosts = ([hostname] if hostname else []) + list(
+                        (
+                            await session.scalars(
+                                select(Domain.hostname)
+                                .where(
+                                    Domain.org_id == self.scope.org_id,
+                                    Domain.environment_id == env_id,
+                                )
+                                .order_by(Domain.hostname)
+                            )
+                        ).all()
+                    )
                 await self.say(f"Routing {', '.join(hosts)} to {name}")
                 await self.op(
                     server_id,
@@ -365,9 +386,12 @@ class Release:
             except ReleaseFailedError as exc:
                 await self.say(f"Could not stop {prev_name}: {exc.message}", "stderr")
             await self._prune(server_id, env_id)
-        await self._finish(
-            outcome, error, stage, env_id, env_kind, kind, previous_id, confirmation_id
-        )
+        try:
+            await self._finish(
+                outcome, error, stage, env_id, env_kind, kind, previous_id, confirmation_id
+            )
+        finally:
+            await route_guard.aclose()
         await streams.mark_done(self.c.redis, "release", self.id)
         metrics.RELEASES.labels(env_kind, kind, outcome).inc()
         metrics.RELEASE_SECONDS.labels(outcome).observe(time.perf_counter() - started)

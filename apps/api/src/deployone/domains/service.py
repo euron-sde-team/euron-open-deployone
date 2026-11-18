@@ -25,6 +25,7 @@ from deployone.audit.service import SYSTEM, record
 from deployone.core import metrics, queue
 from deployone.core.container import Container
 from deployone.core.errors import ConflictError, UnprocessableError
+from deployone.core.locks import advisory_lock, route_lock_name
 from deployone.core.scope import OrgScope, ScopedRepository
 from deployone.deployments.models import Deployment
 from deployone.domains.models import Domain
@@ -175,32 +176,42 @@ async def detach(
     )
     await repo.delete(d)
     await session.commit()
-    port = await _live_port(session, m.scope, env)
-    hosts = await _hosts(session, m.scope, env)
-    if port and hosts:
-        await agents.enqueue(
-            container,
-            session,
-            m.scope,
-            env.server_id,
-            "proxy.route",
-            {
-                "route_id": route_id(env.id),
+    await reroute(container, m.scope, env.id)
+
+
+async def reroute(container: Container, scope: OrgScope, environment_id: uuid.UUID) -> bool:
+    """Write the environment's route from what is live now and every hostname it has (under
+    the environment's route lock). False when nothing is live yet."""
+    async with advisory_lock(container.db, route_lock_name(environment_id)):
+        async with container.db.sessionmaker() as session:
+            env = await EnvironmentRepository(session, scope).require(environment_id)
+            port = await _live_port(session, scope, env)
+            hosts = await _hosts(session, scope, env)
+            server_id = env.server_id
+        if port is None:
+            return False
+        if hosts:
+            params = {
+                "route_id": route_id(environment_id),
                 "hosts": hosts,
                 "upstream_port": port,
                 "tls": True,
                 "proxy": proxy_settings(container.settings),
-            },
-        )
-    elif port:
-        await agents.enqueue(
-            container,
-            session,
-            m.scope,
-            env.server_id,
-            "proxy.unroute",
-            {"route_id": route_id(env.id)},
-        )
+            }
+            result = await agents.run(
+                container, scope, server_id, "proxy.route", params, timeout_s=120
+            )
+        else:
+            result = await agents.run(
+                container,
+                scope,
+                server_id,
+                "proxy.unroute",
+                {"route_id": route_id(environment_id)},
+                timeout_s=60,
+            )
+        result.require()
+        return True
 
 
 def _parse_time(value: object) -> datetime | None:
@@ -264,33 +275,17 @@ async def _step(
     async with container.db.sessionmaker() as session:
         d = await DomainRepository(session, scope).require(domain_id)
         if d.status == "pending":
-            port = await _live_port(session, scope, env)
-            if port is None:
-                return
-            hosts = await _hosts(session, scope, env)
             await session.commit()
-            result = await agents.run(
-                container,
-                scope,
-                env.server_id,
-                "proxy.route",
-                {
-                    "route_id": route_id(env.id),
-                    "hosts": hosts,
-                    "upstream_port": port,
-                    "tls": True,
-                    "proxy": proxy_settings(settings),
-                },
-                timeout_s=120,
-            )
-            d = await DomainRepository(session, scope).require(domain_id)
-            if not result.ok:
-                d.status, d.status_detail = (
-                    "failed",
-                    (result.error or "The proxy refused the route")[:2000],
-                )
+            try:
+                routed = await reroute(container, scope, env.id)
+            except agents.AgentOpError as exc:
+                d = await DomainRepository(session, scope).require(domain_id)
+                d.status, d.status_detail = "failed", exc.message[:2000]
                 await session.commit()
                 return
+            if not routed:
+                return
+            d = await DomainRepository(session, scope).require(domain_id)
             d.status, d.status_detail = "issuing", "Routed; waiting for the ACME certificate"
             d.issuing_since = datetime.now(UTC)
             await session.commit()

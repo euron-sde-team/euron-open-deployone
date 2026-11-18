@@ -397,6 +397,18 @@ def create_app(
             await asyncio.to_thread(mock.save)
         return {**result, "message": message, "step": index + 1}
 
+    @app.get("/_mock/files/{owner}/{name}")
+    async def files(owner: str, name: str, ref: str = "main") -> dict[str, str]:
+        """The files a branch holds now (tests build their next commit from them)."""
+        bare = mock.bare(f"{owner}/{name}")
+        if not bare.exists():
+            raise HTTPException(404, "Not Found")
+        listing = await asyncio.to_thread(mock.git, "ls-tree", "-r", "--name-only", ref, cwd=bare)
+        out: dict[str, str] = {}
+        for path in listing.splitlines():
+            out[path] = await asyncio.to_thread(mock.git, "show", f"{ref}:{path}", cwd=bare) + "\n"
+        return out
+
     @app.get("/_mock/hooks")
     async def hooks() -> dict[str, Any]:
         return {
