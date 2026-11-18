@@ -1,0 +1,74 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sanitize:
+    name: sanitization and OpenAPI drift
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/check-sanitization.sh
+      - uses: astral-sh/setup-uv@v6
+      - name: OpenAPI reference matches the app
+        working-directory: apps/api
+        run: uv sync --frozen && uv run pytest tests/unit/system/test_cli_and_openapi.py -q
+
+  agent:
+    name: agent (go test with the race detector)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/agent/go.mod
+          cache-dependency-path: apps/agent/go.mod
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+
+  integration:
+    name: integration (Postgres, Redis, build daemon, registry, ACME test CA, test server, Floci)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv python install 3.12
+        working-directory: apps/api
+      - run: uv sync --frozen
+        working-directory: apps/api
+      # The suite needs privileged Compose services (the isolated build daemon and the
+      # stand-in server each run their own Docker Engine) on the stack's fixed network, so
+      # they come from deploy/compose rather than job service containers. test-db.sh writes
+      # throwaway secrets with make env, starts Postgres, Redis, the registry, the build
+      # daemon, Pebble (two CAs), challtestsrv and vps-test, copies the build daemon's client
+      # certificate and builds the agent binaries.
+      - name: Unit and integration suites, including the real deploy flow (default backends)
+        run: make test-integration
+      # storage local|s3 x key_mode local|kms, the s3 and kms legs against Floci with the
+      # local-floci Terraform applied, each on its own database.
+      - name: Integration suite under every storage and key backend
+        run: make test-matrix
+      - name: Service logs on failure
+        if: failure()
+        run: |
+          docker compose --env-file deploy/compose/.env -f deploy/compose/compose.yaml \
+            -f deploy/compose/compose.floci.yaml --profile test logs --no-color --tail 300
+      - if: always()
+        run: make down

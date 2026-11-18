@@ -1,0 +1,51 @@
+name: e2e
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  stack:
+    name: full stack on Floci (real builds and releases, browser tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: e2e/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      # The first start builds the control plane (with the Go agent inside), web and stand-in
+      # VPS images; Terraform applies local-floci inside compose before the app starts.
+      - name: Start the stack
+        run: make up
+      # Registers the demo server over SSH, then real builds and releases, a confirmed
+      # production release, a failed release, a rollback and a pending confirmation.
+      - name: Seed the demo (Northwind Labs)
+        run: make demo
+      - name: Browser end-to-end tests (Chromium)
+        run: make e2e
+      - name: Browser QA sweep
+        run: make qa
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+            scripts/qa/output
+      # Not `make logs`: it follows the logs and would never return.
+      - name: Logs on failure
+        if: failure()
+        run: |
+          docker compose --env-file deploy/compose/.env -f deploy/compose/compose.yaml \
+            -f deploy/compose/compose.floci.yaml logs --no-color --tail 500
+      - if: always()
+        run: make down
