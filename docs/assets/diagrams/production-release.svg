@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 430" width="1100" height="430" role="img" aria-label="A production release in two steps: an admin prepares the release, DeployOne describes exactly what will run and returns a one-time token and a digest; nothing runs until the same admin confirms with both; DeployOne re-describes the release, and only if the digest still matches does the worker build, health check and route it">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5d5a75"/></marker>
+  </defs>
+  <rect width="1100" height="430" rx="18" fill="#f6f5fb"/>
+  <g font-family="Inter, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#17152b">
+    <rect x="40" y="60" width="220" height="120" rx="12" fill="#ffffff" stroke="#e3e0f2"/>
+    <text x="150" y="90" text-anchor="middle" font-weight="700">1. Prepare</text>
+    <text x="150" y="114" text-anchor="middle" font-size="12" fill="#5d5a75">admin asks to release</text>
+    <text x="150" y="132" text-anchor="middle" font-size="12" fill="#5d5a75">build #14 to production</text>
+    <text x="150" y="158" text-anchor="middle" font-size="12" fill="#5b46e5">audit: deploy.requested</text>
+
+    <rect x="320" y="60" width="240" height="120" rx="12" fill="#ebe8fd" stroke="#5b46e5"/>
+    <text x="440" y="90" text-anchor="middle" font-weight="700" fill="#5b46e5">Described exactly</text>
+    <text x="440" y="114" text-anchor="middle" font-size="12">commit, image digest, server,</text>
+    <text x="440" y="132" text-anchor="middle" font-size="12">hostnames, variable names</text>
+    <text x="440" y="158" text-anchor="middle" font-size="12" fill="#5d5a75">one-time token + digest, nothing runs</text>
+    <path d="M260 120L318 120" stroke="#5d5a75" fill="none" marker-end="url(#a)"/>
+
+    <rect x="620" y="60" width="200" height="120" rx="12" fill="#fff7e6" stroke="#f59e0b"/>
+    <text x="720" y="90" text-anchor="middle" font-weight="700" fill="#b45309">2. Confirm</text>
+    <text x="720" y="114" text-anchor="middle" font-size="12">same person, still admin,</text>
+    <text x="720" y="132" text-anchor="middle" font-size="12">token and digest, unexpired</text>
+    <text x="720" y="158" text-anchor="middle" font-size="12" fill="#5d5a75">within CONFIRMATION_TTL_S</text>
+    <path d="M560 120L618 120" stroke="#5d5a75" fill="none" marker-end="url(#a)"/>
+
+    <rect x="880" y="60" width="180" height="120" rx="12" fill="#ffffff" stroke="#e3e0f2"/>
+    <text x="970" y="90" text-anchor="middle" font-weight="700">Re-described</text>
+    <text x="970" y="114" text-anchor="middle" font-size="12" fill="#5d5a75">from current state;</text>
+    <text x="970" y="132" text-anchor="middle" font-size="12" fill="#5d5a75">any change answers</text>
+    <text x="970" y="150" text-anchor="middle" font-size="12" fill="#b91c1c">409 release_changed</text>
+    <path d="M820 120L878 120" stroke="#5d5a75" fill="none" marker-end="url(#a)"/>
+
+    <rect x="320" y="250" width="740" height="120" rx="12" fill="#ffffff" stroke="#e3e0f2"/>
+    <text x="690" y="280" text-anchor="middle" font-weight="700">3. Release (worker, one transaction started it)</text>
+    <g font-size="12" fill="#5d5a75">
+      <rect x="340" y="298" width="160" height="50" rx="8" fill="#f6f5fb"/><text x="420" y="328" text-anchor="middle">pull by digest</text>
+      <rect x="520" y="298" width="160" height="50" rx="8" fill="#f6f5fb"/><text x="600" y="328" text-anchor="middle">start, health check</text>
+      <rect x="700" y="298" width="160" height="50" rx="8" fill="#f6f5fb"/><text x="780" y="328" text-anchor="middle">route + TLS probe</text>
+      <rect x="880" y="298" width="160" height="50" rx="8" fill="#f6f5fb"/><text x="960" y="328" text-anchor="middle">previous stopped</text>
+    </g>
+    <path d="M970 180C970 220 690 210 690 248" stroke="#5d5a75" fill="none" marker-end="url(#a)"/>
+    <text x="40" y="290" font-size="12" fill="#5d5a75">No other path exists:</text>
+    <text x="40" y="310" font-size="12" fill="#5d5a75">POST /deployments and rollback</text>
+    <text x="40" y="330" font-size="12" fill="#5d5a75">answer 409 confirmation_required,</text>
+    <text x="40" y="350" font-size="12" fill="#5d5a75">the worker refuses the rest.</text>
+    <text x="690" y="400" text-anchor="middle" font-size="12" fill="#5b46e5">audit: deploy.confirmed, then deploy.executed (or deploy.failed)</text>
+  </g>
+</svg>

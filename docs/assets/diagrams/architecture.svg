@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 600" width="1100" height="600" role="img" aria-label="DeployOne architecture: the web app calls the API; the API and the worker share PostgreSQL, Redis and object storage; the worker clones from GitHub and builds on an isolated build daemon over mutual TLS, pushing to a registry; agents on your servers connect outbound to the agent gateway and run signed jobs; each server runs Traefik with ACME certificates in front of the application containers">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5d5a75"/></marker>
+  </defs>
+  <rect width="1100" height="600" rx="18" fill="#f6f5fb"/>
+  <g font-family="Inter, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#17152b">
+    <text x="40" y="44" font-weight="700" font-size="14" fill="#5b46e5">Control plane (yours, self-hosted)</text>
+
+    <rect x="40" y="70" width="180" height="70" rx="12" fill="#ffffff" stroke="#e3e0f2"/>
+    <text x="130" y="100" text-anchor="middle" font-weight="600">Web app (Next.js)</text>
+    <text x="130" y="120" text-anchor="middle" fill="#5d5a75" font-size="12">dashboard, approvals</text>
+
+    <rect x="280" y="62" width="210" height="96" rx="12" fill="#ebe8fd" stroke="#5b46e5"/>
+    <text x="385" y="92" text-anchor="middle" font-weight="700" fill="#5b46e5">API</text>
+    <text x="385" y="112" text-anchor="middle" font-size="12">auth, roles, projects</text>
+    <text x="385" y="130" text-anchor="middle" font-size="12" fill="#5d5a75">confirmations, webhooks</text>
+    <text x="385" y="146" text-anchor="middle" font-size="12" fill="#5d5a75">live logs (WebSocket)</text>
+    <path d="M220 105L278 108" stroke="#5d5a75" fill="none" marker-end="url(#a)"/>
+
+    <rect x="280" y="200" width="210" height="96" rx="12" fill="#ebe8fd" stroke="#5b46e5"/>
+    <text x="385" y="230" text-anchor="middle" font-weight="700" fill="#5b46e5">Worker</text>
+    <text x="385" y="250" text-anchor="middle" font-size="12">SSH setup, builds, releases</text>
+    <text x="385" y="268" text-anchor="middle" font-size="12" fill="#5d5a75">refuses production without</text>
+    <text x="385" y="284" text-anchor="middle" font-size="12" fill="#5d5a75">an executing confirmation</text>
+
+    <rect x="560" y="62" width="200" height="66" rx="12" fill="#ffffff" stroke="#e3e0f2"/>
+    <text x="660" y="90" text-anchor="middle" font-weight="700">PostgreSQL 16</text>
+    <text x="660" y="110" text-anchor="middle" font-size="12" fill="#5d5a75">state, job claims, audit log</text>
+    <rect x="560" y="140" width="200" height="66" rx="12" fill="#ffffff" stroke="#e3e0f2"/>
+    <text x="660" y="168" text-anchor="middle" font-weight="700">Redis 7</text>
+    <text x="660" y="188" text-anchor="middle" font-size="12" fill="#5d5a75">wake lists, log streams, caches</text>
+    <rect x="560" y="218" width="200" height="66" rx="12" fill="#ffffff" stroke="#e3e0f2"/>
+    <text x="660" y="246" text-anchor="middle" font-weight="700">S3 and KMS</text>
+    <text x="660" y="266" text-anchor="middle" font-size="12" fill="#5d5a75">log archive, sealing</text>
+    <path d="M490 110L558 96" stroke="#5d5a75" fill="none" marker-end="url(#a)"/>
+    <path d="M490 248L558 176" stroke="#5d5a75" fill="none" marker-end="url(#a)"/>
+    <path d="M490 258L558 252" stroke="#5d5a75" fill="none" marker-end="url(#a)"/>
+
+    <rect x="820" y="62" width="240" height="66" rx="12" fill="#ffffff" stroke="#e3e0f2"/>
+    <text x="940" y="90" text-anchor="middle" font-weight="700">GitHub</text>
+    <text x="940" y="110" text-anchor="middle" font-size="12" fill="#5d5a75">push webhook (HMAC), clone</text>
+    <path d="M940 62C940 30 400 26 392 60" stroke="#5d5a75" stroke-dasharray="4 4" fill="none" marker-end="url(#a)"/>
+    <text x="640" y="30" text-anchor="middle" font-size="11.5" fill="#5d5a75">signed push webhook</text>
+
+    <rect x="820" y="160" width="240" height="66" rx="12" fill="#ffffff" stroke="#e3e0f2"/>
+    <text x="940" y="188" text-anchor="middle" font-weight="700">Build daemon</text>
+    <text x="940" y="208" text-anchor="middle" font-size="12" fill="#5d5a75">isolated Docker, mutual TLS</text>
+    <rect x="820" y="244" width="240" height="56" rx="12" fill="#ffffff" stroke="#e3e0f2"/>
+    <text x="940" y="270" text-anchor="middle" font-weight="700">Registry (or ECR)</text>
+    <text x="940" y="288" text-anchor="middle" font-size="12" fill="#5d5a75">images by digest</text>
+    <path d="M940 226L940 242" stroke="#5d5a75" fill="none" marker-end="url(#a)"/>
+    <path d="M490 285C600 330 780 320 818 215" stroke="#5d5a75" fill="none" marker-end="url(#a)"/>
+    <text x="650" y="322" text-anchor="middle" font-size="11.5" fill="#5d5a75">clone, build, push</text>
+
+    <rect x="280" y="330" width="210" height="60" rx="12" fill="#ebe8fd" stroke="#5b46e5"/>
+    <text x="385" y="356" text-anchor="middle" font-weight="700" fill="#5b46e5">Agent gateway</text>
+    <text x="385" y="376" text-anchor="middle" font-size="12" fill="#5d5a75">Ed25519-signed jobs, long poll</text>
+    <path d="M385 296L385 328" stroke="#5d5a75" fill="none" marker-end="url(#a)"/>
+
+    <text x="40" y="440" font-weight="700" font-size="14" fill="#5b46e5">Your servers (any VPS with SSH)</text>
+    <rect x="40" y="456" width="1020" height="114" rx="14" fill="#ffffff" stroke="#e3e0f2"/>
+    <rect x="70" y="478" width="220" height="70" rx="10" fill="#f6f5fb" stroke="#e3e0f2"/>
+    <text x="180" y="506" text-anchor="middle" font-weight="600">deployone-agent (Go)</text>
+    <text x="180" y="526" text-anchor="middle" font-size="12" fill="#5d5a75">outbound only, 11 allowed ops</text>
+    <path d="M200 476L372 392" stroke="#5d5a75" fill="none" marker-end="url(#a)"/>
+    <text x="300" y="436" font-size="11.5" fill="#5d5a75">polls out</text>
+
+    <rect x="330" y="478" width="220" height="70" rx="10" fill="#f6f5fb" stroke="#e3e0f2"/>
+    <text x="440" y="506" text-anchor="middle" font-weight="600">Docker Engine</text>
+    <text x="440" y="526" text-anchor="middle" font-size="12" fill="#5d5a75">pulls by digest, health checks</text>
+    <rect x="590" y="478" width="200" height="70" rx="10" fill="#f6f5fb" stroke="#e3e0f2"/>
+    <text x="690" y="506" text-anchor="middle" font-weight="600">Traefik</text>
+    <text x="690" y="526" text-anchor="middle" font-size="12" fill="#5d5a75">ACME certificates</text>
+    <rect x="830" y="478" width="200" height="70" rx="10" fill="#f6f5fb" stroke="#e3e0f2"/>
+    <text x="930" y="506" text-anchor="middle" font-weight="600">Your app containers</text>
+    <text x="930" y="526" text-anchor="middle" font-size="12" fill="#5d5a75">loopback ports only</text>
+    <path d="M790 513L828 513" stroke="#5d5a75" fill="none" marker-end="url(#a)"/>
+    <path d="M940 300C1000 380 520 420 440 476" stroke="#5d5a75" stroke-dasharray="4 4" fill="none" marker-end="url(#a)"/>
+    <text x="760" y="400" font-size="11.5" fill="#5d5a75">image pull</text>
+  </g>
+</svg>

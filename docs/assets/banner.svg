@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-labelledby="t d">
+  <title id="t">Euron Open DeployOne</title>
+  <desc id="d">Self-hosted git push to deploy on your own servers, with a two-step human confirmation for every production release</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d0b1f"/>
+      <stop offset="1" stop-color="#1a1540"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#a5b4fc"/>
+      <stop offset="1" stop-color="#7c6cf2"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#5b46e5" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#5b46e5" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity="0.035"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="320" rx="16" fill="url(#bg)"/>
+  <rect width="1280" height="320" rx="16" fill="url(#grid)"/>
+
+  <g font-family="Inter, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+    <text x="72" y="140" fill="#f1efff" font-size="52" font-weight="650" letter-spacing="-1.2">Euron Open DeployOne</text>
+    <text x="74" y="186" fill="#a9a3d6" font-size="21" font-weight="400">Push to GitHub, ship to your own servers. Production waits for a human.</text>
+    <text x="74" y="246" font-family="JetBrains Mono, SFMono-Regular, Menlo, monospace" font-size="14" fill="#7d76b0" xml:space="preserve">real Docker builds<tspan fill="#2c2660">  /  </tspan>automatic TLS<tspan fill="#2c2660">  /  </tspan>confirmed production<tspan fill="#2c2660">  /  </tspan>one-click rollback</text>
+  </g>
+
+  <!-- A release pipeline: build, health, confirm, live -->
+  <g transform="translate(880 44)" font-family="JetBrains Mono, SFMono-Regular, Menlo, monospace" font-size="12" xml:space="preserve">
+    <circle cx="170" cy="116" r="140" fill="url(#halo)"/>
+    <g fill="#16123a" stroke="#3b3480" stroke-width="1.5">
+      <rect x="20" y="10" width="300" height="40" rx="10"/>
+      <rect x="20" y="62" width="300" height="40" rx="10"/>
+      <rect x="20" y="114" width="300" height="40" rx="10" stroke="#f59e0b"/>
+      <rect x="20" y="166" width="300" height="40" rx="10"/>
+    </g>
+    <text x="38" y="35" fill="#c7c2f0">build<tspan x="110">docker build</tspan></text>
+    <text x="302" y="35" fill="#86efac" text-anchor="end">pushed</text>
+    <text x="38" y="87" fill="#c7c2f0">health<tspan x="110">GET /healthz</tspan></text>
+    <text x="302" y="87" fill="#86efac" text-anchor="end">200</text>
+    <text x="38" y="139" fill="#fde68a">confirm<tspan x="110">production</tspan></text>
+    <text x="302" y="139" fill="#fbbf24" text-anchor="end">step 2 of 2</text>
+    <text x="38" y="191" fill="#c7c2f0">route<tspan x="110">shop.example.com</tspan></text>
+    <text x="302" y="191" fill="#a5b4fc" text-anchor="end">live, TLS</text>
+    <path d="M10 30V186" stroke="url(#accent)" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>
