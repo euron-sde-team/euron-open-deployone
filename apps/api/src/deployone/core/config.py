@@ -86,15 +86,21 @@ class Settings(BaseSettings):
     github_timeout_s: float = Field(15.0, gt=0, le=120)
 
     # The build daemon: an isolated Docker Engine (never the control plane's own), reached
-    # over TCP with mutual TLS. BUILDER_CERT_DIR holds ca.pem, cert.pem and key.pem.
+    # over TCP with mutual TLS. BUILDER_CERT_DIR holds ca.pem, cert.pem and key.pem; on
+    # ECS the three PEMs arrive as secrets instead (BUILDER_*_PEM) and are written there.
     builder_docker_host: str = "tcp://localhost:6237"
     builder_tls: bool = True
     builder_cert_dir: str = "./.data/builder-certs"
+    builder_ca_pem: str = ""
+    builder_cert_pem: str = ""
+    builder_key_pem: str = ""
     build_timeout_s: int = Field(900, ge=30, le=7200)
     clone_timeout_s: int = Field(180, ge=10, le=3600)
     build_concurrency: int = Field(2, ge=1, le=32)
 
-    # Where built images are pushed and where servers pull them from.
+    # Where built images are pushed and where servers pull them from. With ECR this is
+    # "<account>.dkr.ecr.<region>.amazonaws.com/<prefix>", and each project's repository
+    # "<prefix>/<org>/<project>" is created on its first build.
     registry_host: str = "localhost:6250"
     registry_auth: Literal["none", "basic", "ecr"] = "none"
     registry_username: str = ""

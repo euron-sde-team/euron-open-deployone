@@ -56,10 +56,46 @@ def registry_credentials(settings: Settings) -> RegistryCredentials | None:
     return None
 
 
+def ensure_repository(settings: Settings, repository: str) -> None:
+    """ECR needs a repository before the first push (a plain registry creates it on push).
+    Created with scan on push and immutable tags (build tags ``b<n>`` are never reused)."""
+    if settings.registry_auth != "ecr":
+        return
+    name = repository.split("/", 1)[1]
+    ecr = aws_client(settings, "ecr")
+    try:
+        ecr.create_repository(
+            repositoryName=name,
+            imageTagMutability="IMMUTABLE",
+            imageScanningConfiguration={"scanOnPush": True},
+        )
+    except ecr.exceptions.RepositoryAlreadyExistsException:
+        return
+
+
+def cert_dir(settings: Settings) -> Path:
+    """The directory holding the build daemon's client TLS. PEMs passed through the
+    environment (ECS secrets) are written there first, owner-readable only."""
+    d = Path(settings.builder_cert_dir)
+    pems = {
+        "ca.pem": settings.builder_ca_pem,
+        "cert.pem": settings.builder_cert_pem,
+        "key.pem": settings.builder_key_pem,
+    }
+    if all(pems.values()):
+        d.mkdir(parents=True, exist_ok=True, mode=0o700)
+        for name, pem in pems.items():
+            f = d / name
+            if not f.exists() or f.read_text() != pem:
+                f.write_text(pem)
+                f.chmod(0o600)
+    return d
+
+
 def client(settings: Settings, timeout_s: int) -> docker.DockerClient:
     tls: TLSConfig | bool = False
     if settings.builder_tls:
-        d = Path(settings.builder_cert_dir)
+        d = cert_dir(settings)
         tls = TLSConfig(
             client_cert=(str(d / "cert.pem"), str(d / "key.pem")),
             ca_cert=str(d / "ca.pem"),
@@ -113,7 +149,8 @@ async def build_and_push(
     """Build ``repository:tag`` from ``context_dir`` and push it. Returns the pushed
     manifest digest (``sha256:...``). ``on_lines(lines, stream)`` receives output live."""
     api = client(settings, settings.build_timeout_s).api
-    creds = registry_credentials(settings)
+    await asyncio.to_thread(ensure_repository, settings, repository)
+    creds = await asyncio.to_thread(registry_credentials, settings)
     try:
 
         def build() -> Iterator[dict[str, Any]]:
