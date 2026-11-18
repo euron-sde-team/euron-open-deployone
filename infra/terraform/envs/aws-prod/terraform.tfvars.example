@@ -1,0 +1,31 @@
+# Copy to terraform.tfvars (git-ignored) and replace every placeholder.
+region      = "us-east-1"
+name_prefix = "acme-deployone-prod" # the objects bucket name derives from this: make it globally unique
+
+hostname        = "deployone.example.com"
+agents_hostname = "agents.deployone.example.com"       # agents on your servers call home here
+certificate_arn = "<ACM_CERTIFICATE_ARN>"    # same region, covering hostname and agents_hostname
+route53_zone_id = "<ROUTE53_HOSTED_ZONE_ID>" # or remove and CNAME both names to load_balancer_dns_name
+
+# The image tag pushed to the ecr_repositories output (git commit or release).
+image_tag = "0.1.0"
+
+# The ACME CA each server's proxy issues certificates from. Start with Let's Encrypt
+# staging if you are unsure your DNS points at the server yet:
+# acme_directory_url = "https://acme-staging-v02.api.letsencrypt.org/directory"
+acme_email = "ops@example.com"
+
+# The servers you register (the worker reaches them over SSH on port 22 for setup).
+# Default: anywhere. Restrict it to your servers:
+# server_ssh_cidrs = ["198.51.100.0/24"]
+
+# apps_repository_prefix = "deployone-apps"
+# builder_instance_type  = "t4g.large"
+
+# alarm_email               = "oncall@example.com"
+# metrics_allowed_cidrs     = ["203.0.113.10/32"] # your Prometheus egress address
+# release_failure_threshold = 3
+# build_failure_threshold   = 5
+
+# Extra non-secret settings (see docs/guides/configuration.md).
+# api_extra_environment = { RELEASE_HEALTH_TIMEOUT_S = "120", CONFIRMATION_TTL_S = "600" }
