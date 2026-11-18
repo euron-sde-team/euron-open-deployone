@@ -1,9 +1,10 @@
-"""Sealing of connection credentials before they are stored (envelope encryption).
+"""Sealing of secrets before they are stored: environment secrets, server SSH keys, GitHub
+tokens, webhook secrets and the agent signing key (envelope encryption).
 
 ``local`` uses AES-256-GCM with a key derived from LOCAL_MASTER_KEY. ``kms`` calls AWS KMS
 (Floci locally) with an encryption context bound to the record, so a sealed value copied to
-another record fails to open. Either way the plaintext exists only in the moment a
-connection is actually opened, and is never returned by the API.
+another record fails to open. Either way the plaintext exists only in the moment it
+is used (an SSH session, a clone, an agent job), and is never returned by the API.
 """
 
 from __future__ import annotations

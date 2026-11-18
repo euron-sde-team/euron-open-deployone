@@ -49,7 +49,6 @@ class Settings(BaseSettings):
     # Required: job wake-ups, the agents' long-poll, live log streams and rate limits.
     # Durable state is always in Postgres; Redis only carries signals and recent lines.
     redis_url: str = "redis://localhost:6279/0"
-    memory_cache_max_bytes: int = Field(32_000_000, ge=1_000_000)
 
     session_secret: str = "dev-session-secret-not-for-production"  # noqa: S105 refused in production by guard()
     session_ttl_hours: int = Field(12, ge=1, le=24 * 30)
@@ -180,7 +179,6 @@ class Settings(BaseSettings):
     demo_servers: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["edge-1=vps-1:22"], alias="DEPLOYONE_DEMO_SERVERS"
     )
-    demo_dns_api: str = Field("", alias="DEPLOYONE_DEMO_DNS_API")
     demo_mock_github_url: str = Field("", alias="DEPLOYONE_DEMO_MOCK_GITHUB_URL")
 
     @field_validator("cors_origins", "demo_servers", mode="before")

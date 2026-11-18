@@ -56,7 +56,6 @@ x-api-env: &api-env
   DEPLOYONE_DEMO_SSH_PRIVATE_KEY: ${DEPLOYONE_DEMO_SSH_PRIVATE_KEY:?run `make env` first}
   DEPLOYONE_DEMO_GITHUB_TOKEN: ${DEPLOYONE_MOCK_GITHUB_TOKEN:?run `make env` first}
   DEPLOYONE_DEMO_SERVERS: edge-1=vps-1:22
-  DEPLOYONE_DEMO_DNS_API: http://challtestsrv:8055
   DEPLOYONE_DEMO_MOCK_GITHUB_URL: http://mock-github:6251
 
 x-control-plane: &control-plane

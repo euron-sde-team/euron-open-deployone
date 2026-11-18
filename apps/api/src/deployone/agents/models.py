@@ -24,7 +24,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from deployone.core.db import Base, new_id
 
 # The complete list of operations an agent will run. apps/agent/internal/ops has the same
-# list; tests/unit/agents/test_ops_allowlist.py keeps them in sync.
+# list; tests/unit/agents/test_ops.py::test_python_and_go_allowlists_match keeps them in sync.
 OPS = (
     "docker.info",
     "image.pull",

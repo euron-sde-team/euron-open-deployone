@@ -1,9 +1,9 @@
-"""A small key-value interface with two backends: Redis, or process memory.
+"""A small key-value interface: Redis in every deployment, process memory in unit tests.
 
-DeployOne must run with no Redis at all, so everything that would use Redis (the schema
-snapshot cache, the health and dashboard response caches, short-lived query results and
-rate limits) goes through :class:`KV`. With ``REDIS_URL`` set, state is shared by every
-replica; without it each process keeps its own, which is exact for a single replica.
+The short-lived caches (dashboard overview, GitHub repository and branch listings, server
+health) and the rate limits go through :class:`KV`, so their state is shared by every
+replica. The in-memory backend implements the same interface for tests that run without
+Redis.
 
 Every key starts with ``d1:`` so a Redis shared with other applications never collides.
 A Redis outage never stops the API: callers treat cache errors as a miss and count them in

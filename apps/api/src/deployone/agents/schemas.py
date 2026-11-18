@@ -3,7 +3,7 @@
 The agent validates the same constraints again before it runs anything (defence in
 depth: the agent trusts the signature, not the shape). Names, images and routes follow
 narrow patterns: an agent only ever touches containers named ``d1-*`` that carry the
-``deployone.managed`` label, only pulls from the configured registry, and only writes
+``one.deployone.managed`` label, only pulls from the configured registry, and only writes
 route files under its own proxy directory.
 """
 

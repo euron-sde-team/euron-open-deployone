@@ -4,7 +4,7 @@ API and the agent gateway serve them on ``/metrics``; the worker on
 
 from __future__ import annotations
 
-from prometheus_client import Counter, Gauge, Histogram
+from prometheus_client import Counter, Histogram
 
 _LATENCY = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300)
 _LONG = (1, 2.5, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 1800)
@@ -59,7 +59,6 @@ AGENT_JOB_SECONDS = Histogram(
     ["op"],
     buckets=_LATENCY,
 )
-AGENTS_ONLINE = Gauge("deployone_agents_online", "Agents that sent a heartbeat recently")
 # logs/streams.py
 LOG_LINES = Counter("deployone_log_lines_total", "Log lines streamed", ["kind"])
 LOG_REDACTIONS = Counter(

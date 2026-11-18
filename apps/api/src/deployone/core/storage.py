@@ -1,4 +1,4 @@
-"""Object storage for backups and uploaded SQLite files: local disk, or S3 (Floci locally).
+"""Object storage for archived build and server setup logs: local disk, or S3 (Floci locally).
 Rows keep only the object key. Large objects move as files, never whole in memory:
 ``put_file`` streams from disk and ``get_file`` streams to disk."""
 
