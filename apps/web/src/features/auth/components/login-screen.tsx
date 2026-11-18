@@ -128,7 +128,7 @@ export function LoginScreen() {
               </Button>
             </form>
             <p className="mt-6 text-xs leading-relaxed text-muted-foreground">
-              Accounts and project access are managed by your project owner. Forgot your password? Ask them to reset it, or run{" "}
+              Accounts and roles are managed by your organization admins. Forgot your password? Ask them to reset it, or run{" "}
               <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px]">make demo</code> for the demo accounts.
             </p>
           </div>

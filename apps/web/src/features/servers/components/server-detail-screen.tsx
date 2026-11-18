@@ -33,6 +33,14 @@ export function ServerDetailScreen({ id }: { id: string }) {
   const s = q.data;
   const running = !!s && inMotion(s.status);
   const log = useSetupLog(id, running);
+  // Polling stops the moment setup finishes; fetch once more so the last steps
+  // ("Server ready" or the failure) are not lost between the final poll and the status flip.
+  const wasRunning = React.useRef(running);
+  const refetchLog = log.refetch;
+  React.useEffect(() => {
+    if (wasRunning.current && !running) void refetchLog();
+    wasRunning.current = running;
+  }, [running, refetchLog]);
   const [live, setLive] = React.useState(false);
   const health = useServerHealth(id, live);
   const actions = useServerAction(id);
