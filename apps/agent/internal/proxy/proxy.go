@@ -281,7 +281,16 @@ func (m *Manager) Delete(id string) error {
 	return err
 }
 
+// writeAtomic replaces path with data through a rename. Docker recreates a missing
+// bind-mount source as an empty directory when a container restarts (for example the
+// proxy after the server rebooted with its state wiped), which would make every later
+// rename fail; such an empty directory is removed first. A non-empty one is an error.
 func writeAtomic(path string, data []byte, mode os.FileMode) error {
+	if fi, err := os.Lstat(path); err == nil && fi.IsDir() {
+		if err := os.Remove(path); err != nil {
+			return fmt.Errorf("%s is a directory: %w", path, err)
+		}
+	}
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, data, mode); err != nil {
 		return err

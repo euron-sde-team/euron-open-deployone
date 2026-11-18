@@ -80,3 +80,24 @@ func TestSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestWriteAtomicReplacesAnEmptyDirectoryLeftByDocker(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ca.pem")
+	if err := os.Mkdir(path, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeAtomic(path, []byte("pem"), 0o644); err != nil {
+		t.Fatalf("writeAtomic: %v", err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "pem" {
+		t.Fatalf("got %q", b)
+	}
+	full := filepath.Join(dir, "full")
+	if err := os.MkdirAll(filepath.Join(full, "x"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeAtomic(full, []byte("pem"), 0o644); err == nil {
+		t.Fatal("a non-empty directory must not be replaced")
+	}
+}
