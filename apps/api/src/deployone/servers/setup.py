@@ -136,6 +136,7 @@ async def run_setup(container: Container, server_id: uuid.UUID) -> str:
             known_host_key=known,
             connect_timeout_s=settings.ssh_connect_timeout_s,
             command_timeout_s=settings.ssh_command_timeout_s,
+            allow_private=settings.server_allow_private,
         ) as shell:
             fp = fingerprint(shell.host_key)
             await out.line(f"Connected. Host key {fp}" + (" (pinned)" if known else " (recorded)"))

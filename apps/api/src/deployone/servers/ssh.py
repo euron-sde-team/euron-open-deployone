@@ -15,6 +15,8 @@ from dataclasses import dataclass
 
 import asyncssh
 
+from deployone.core.net import HostRefusedError, vet_host
+
 
 class SSHError(Exception):
     """Connecting, authenticating or running a command over SSH failed. ``code`` says why."""
@@ -125,9 +127,18 @@ async def connect(
     known_host_key: str | None,
     connect_timeout_s: float,
     command_timeout_s: float,
+    allow_private: bool = True,
 ) -> AsyncIterator[Shell]:
     """An SSH session. ``known_host_key`` (OpenSSH public key text) pins the server's host
-    key; without it any key is accepted and the caller records what was presented."""
+    key; without it any key is accepted and the caller records what was presented.
+
+    The host is judged again here, as resolved now (a name that has since been pointed at
+    instance metadata, or at a private address under ``allow_private=False``, is refused),
+    and the session connects to the address that was approved."""
+    try:
+        address = await vet_host(host, port, allow_private=allow_private)
+    except HostRefusedError as exc:
+        raise SSHError(exc.message, exc.code) from exc
     try:
         key = asyncssh.import_private_key(private_key)
     except (asyncssh.KeyImportError, ValueError) as exc:
@@ -138,7 +149,7 @@ async def connect(
     try:
         conn = await asyncio.wait_for(
             asyncssh.connect(
-                host,
+                address,
                 port=port,
                 username=username,
                 client_keys=[key],
