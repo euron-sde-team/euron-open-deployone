@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -95,7 +96,13 @@ func (m *Manager) Ensure(ctx context.Context, s Settings) (map[string]any, error
 		return nil, err
 	}
 	if err := m.Docker.Pull(ctx, s.Image, nil, nil); err != nil {
-		return nil, err
+		// The proxy image comes from a public registry by tag. If that registry (or DNS) is
+		// unreachable but this server already has the image, run that copy rather than fail
+		// setup over an outage that does not concern it.
+		if ok, ierr := m.Docker.ImageExists(ctx, s.Image); ierr != nil || !ok {
+			return nil, err
+		}
+		log.Printf("proxy: pulling %s failed (%v); using the copy already on this server", s.Image, err)
 	}
 	env := []string{}
 	binds := []string{m.dir("dynamic") + ":/etc/d1/dynamic:ro", m.dir("data") + ":/data"}

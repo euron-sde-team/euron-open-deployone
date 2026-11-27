@@ -248,6 +248,18 @@ func (c *Client) Inspect(ctx context.Context, id string) (Inspected, error) {
 	return out, err
 }
 
+// ImageExists reports whether image (a name:tag or an id) is already on this host.
+func (c *Client) ImageExists(ctx context.Context, image string) (bool, error) {
+	var out struct {
+		ID string `json:"Id"`
+	}
+	err := c.json(ctx, http.MethodGet, "/images/"+url.PathEscape(image)+"/json", nil, nil, &out)
+	if IsNotFound(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // Summary is one row of GET /containers/json.
 type Summary struct {
 	ID     string            `json:"Id"`

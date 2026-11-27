@@ -2,8 +2,14 @@ package docker
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
+	"net"
+	"net/http"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 func frame(stream byte, text string) []byte {
@@ -36,5 +42,34 @@ func TestDemuxRefusesHugeFrames(t *testing.T) {
 	binary.BigEndian.PutUint32(h[4:], 64<<20)
 	if err := Demux(bytes.NewReader(h), func(LogLine) {}); err == nil {
 		t.Fatal("accepted a 64 MB frame")
+	}
+}
+
+func TestImageExists(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "d.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/images/traefik:v3.3.6/json"):
+			_, _ = w.Write([]byte(`{"Id":"sha256:abc"}`))
+		case strings.Contains(r.URL.Path, "/images/"):
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"message":"No such image"}`))
+		default:
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	})}
+	go func() { _ = srv.Serve(ln) }()
+	defer func() { _ = srv.Close() }()
+	c := New(sock)
+	ctx := context.Background()
+	if ok, err := c.ImageExists(ctx, "traefik:v3.3.6"); err != nil || !ok {
+		t.Fatalf("present image: ok=%v err=%v", ok, err)
+	}
+	if ok, err := c.ImageExists(ctx, "missing:1"); err != nil || ok {
+		t.Fatalf("missing image: ok=%v err=%v", ok, err)
 	}
 }
