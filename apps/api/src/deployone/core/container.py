@@ -38,6 +38,13 @@ def build_redis(url: str) -> Redis:
     )
 
 
+def sealer_for(settings: Settings) -> KeySealer:
+    """The sealer KEY_MODE selects: AWS KMS, or AES-256-GCM under LOCAL_MASTER_KEY."""
+    if settings.key_mode == "kms":
+        return KmsSealer(aws_client(settings, "kms"), settings.kms_key_id)
+    return LocalSealer(settings.local_master_key)
+
+
 @dataclass
 class Container:
     settings: Settings
@@ -53,11 +60,7 @@ class Container:
 
     @classmethod
     def build(cls, settings: Settings) -> Container:
-        sealer: KeySealer = (
-            KmsSealer(aws_client(settings, "kms"), settings.kms_key_id)
-            if settings.key_mode == "kms"
-            else LocalSealer(settings.local_master_key)
-        )
+        sealer = sealer_for(settings)
         storage: ObjectStorage = (
             S3Storage(aws_client(settings, "s3"), settings.objects_bucket)
             if settings.storage == "s3"

@@ -149,12 +149,12 @@ async def test_webhook_signatures_duplicates_and_other_events(stack: Stack) -> N
         )
         assert garbage.status_code == 400
     # The real secret (opened only to sign this test's delivery).
-    from deployone.core.sealing import LocalSealer
+    from deployone.core.container import sealer_for
 
     rows = await sql(
         stack.settings.database_url, "SELECT id, webhook_secret_sealed FROM repositories"
     )
-    secret = await LocalSealer(stack.settings.local_master_key).open(
+    secret = await sealer_for(stack.settings).open(
         bytes(rows[0][1]), f"webhook_secret:{rows[0][0]}"
     )
     async with httpx.AsyncClient(base_url=stack.api_url) as http:
