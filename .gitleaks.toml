@@ -49,6 +49,9 @@ regexes = [
   '''replace-with-output-of-make-env''',
   # Test fixtures use visibly fake secrets
   '''test-only-[A-Za-z0-9-]+''',
+  # The demo seed's fictional Northwind Labs keys and the redaction test's fake key
+  '''pk_(live|test)_northwind_[0-9a-z_]+''',
+  '''pk_live_abc123[0-9]*''',
 ]
 paths = [
   '''pnpm-lock\.yaml''',
