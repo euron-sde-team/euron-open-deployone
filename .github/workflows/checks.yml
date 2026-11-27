@@ -93,7 +93,7 @@ jobs:
       # Same linter version as make agent-lint (golangci/golangci-lint:v2.15.0-alpine).
       - uses: golangci/golangci-lint-action@v8
         with:
-          version: v2.5.0
+          version: v2.15.0
           working-directory: apps/agent
       - run: go test -count=1 ./...
       # The agent must stay a static, dependency-free binary for both server architectures.
