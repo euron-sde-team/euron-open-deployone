@@ -11,14 +11,14 @@ make typecheck    # mypy --strict (api), tsc --noEmit (web)
 make agent-lint   # the agent only: golangci-lint v2 (gofmt, govet, gosec, errorlint, misspell, unconvert)
 ```
 
-The agent's linters run in the pinned `golangci/golangci-lint:v2.5.0-alpine` container, so no
+The agent's linters run in the pinned `golangci/golangci-lint:v2.15.0-alpine` container, so no
 local Go is needed. Most recent run: see the README testing table.
 
 ## Unit tests
 
 ```sh
 make test         # go test (agent), pytest tests/unit (api), vitest (web)
-make agent-test   # the agent only (local go, or the pinned golang:1.24.9-alpine3.22 container)
+make agent-test   # the agent only (local go, or the pinned golang:1.26.11-alpine container)
 ```
 
 No network, no database, no Docker daemon. What they cover:

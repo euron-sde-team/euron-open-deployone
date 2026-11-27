@@ -9,7 +9,7 @@ copying one file over SFTP or by a one-line `curl ... | sh`. A Python agent woul
 interpreter and a virtual environment on every server, and its dependency tree would be
 part of the attack surface on every host.
 
-**Decision.** The agent is written in Go 1.24 using only the standard library
+**Decision.** The agent is written in Go 1.26 using only the standard library
 (`apps/agent/go.mod` has no `require` block): a minimal Docker Engine API client over the
 unix socket (`internal/docker`), the gateway client, Ed25519 verification, the operations,
 the Traefik manager, probes and the log shipper. It is compiled statically

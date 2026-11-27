@@ -7,8 +7,8 @@ FLOCI       := docker compose --env-file $(COMPOSE_DIR)/.env -f $(COMPOSE_DIR)/c
 AWS_LOCAL   := docker compose --env-file $(COMPOSE_DIR)/.env -f $(COMPOSE_DIR)/compose.yaml -f $(COMPOSE_DIR)/compose.aws.yaml
 API         := cd apps/api &&
 WEB         := cd apps/web &&
-GO_IMAGE    := golang:1.24.9-alpine3.22
-GOLINT      := golangci/golangci-lint:v2.5.0-alpine
+GO_IMAGE    := golang:1.26.11-alpine
+GOLINT      := golangci/golangci-lint:v2.15.0-alpine
 TF_IMAGE    := hashicorp/terraform:1.16.6
 TF_ENVS     := local-floci aws-dev aws-prod
 # Use local go and terraform when installed, otherwise pinned containers (caches in named

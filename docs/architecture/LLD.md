@@ -41,7 +41,7 @@ cli.py           serve, gateway, worker, migrate, revision, create-admin, seed, 
 ```
 
 `apps/agent/` is the Go agent (module `github.com/euron-sde-team/euron-open-deployone/apps/agent`,
-Go 1.24, standard library only): `cmd/deployone-agent`, and `internal/{agent, envelope,
+Go 1.26, standard library only): `cmd/deployone-agent`, and `internal/{agent, envelope,
 gateway, ops, docker, proxy, probe, logship}`. See [agent.md](agent.md).
 
 ## Layering

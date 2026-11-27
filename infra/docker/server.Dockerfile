@@ -8,7 +8,7 @@
 # Build context: the repository root (BuildKit reads server.Dockerfile.dockerignore).
 # ─────────────────────────────────────────────────────────────────────────────
 ARG PYTHON_IMAGE=python:3.12.13-slim-bookworm
-ARG GO_IMAGE=golang:1.24.9-alpine3.22
+ARG GO_IMAGE=golang:1.26.11-alpine
 
 FROM ${GO_IMAGE} AS agent
 WORKDIR /src

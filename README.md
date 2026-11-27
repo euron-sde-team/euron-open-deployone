@@ -224,7 +224,7 @@ following router to service to repository. See [HLD.md](docs/architecture/HLD.md
 | Layer | Choice |
 | --- | --- |
 | Control plane | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0 async, Alembic, asyncssh, docker-py |
-| Server agent | Go 1.24, standard library only, static binaries for amd64 and arm64 |
+| Server agent | Go 1.26, standard library only, static binaries for amd64 and arm64 |
 | Database | PostgreSQL 16 (state, job claims, audit log) |
 | Cache, wake-ups, live logs | Redis 7 (caches, rate limits, wake lists, Streams) |
 | Frontend | Next.js 15 App Router, React 19, TypeScript strict, Tailwind, TanStack Query |
@@ -241,7 +241,7 @@ following router to service to repository. See [HLD.md](docs/architecture/HLD.md
 | [uv](https://docs.astral.sh/uv/) | latest | Running the API tests outside Docker |
 | [Node.js](https://nodejs.org/) | 22 LTS | The web app, e2e and QA outside Docker |
 | [pnpm](https://pnpm.io/) | 9 (`corepack enable`) | The web app and e2e package manager |
-| [Go](https://go.dev/dl/) | 1.24 (optional) | The agent; the Makefile uses a pinned container otherwise |
+| [Go](https://go.dev/dl/) | 1.26 (optional) | The agent; the Makefile uses a pinned container otherwise |
 | [Terraform](https://developer.hashicorp.com/terraform/install) | 1.16+ (optional) | Only for deploying to AWS (local runs use a pinned container) |
 
 Give Docker at least 4 CPUs, 8 GB of memory and 30 GB of disk: the stack builds images.

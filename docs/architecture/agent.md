@@ -1,7 +1,7 @@
 # The server agent
 
 `apps/agent` is the one component that runs on a team's own servers: a small Go binary
-(`deployone-agent`, Go 1.24, standard library only, static, linux/amd64 and linux/arm64)
+(`deployone-agent`, Go 1.26, standard library only, static, linux/amd64 and linux/arm64)
 that connects out to the control plane's agent gateway, runs a fixed list of signed
 operations against the server's own Docker Engine and Traefik, and ships the logs of the
 containers it manages. It never listens on a port and has no shell operation (acceptance

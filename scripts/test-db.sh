@@ -22,5 +22,5 @@ chmod 600 "$ROOT/apps/api/.data/builder-certs/key.pem"
 # from this checkout (the API image builds the same ones).
 mkdir -p "$ROOT/apps/api/.data/agent-bin"
 docker run --rm -v "$ROOT/apps/agent:/src:ro" -v "$ROOT/apps/api/.data/agent-bin:/out" \
-  -v deployone-go-cache:/root/.cache -w /src golang:1.24.9-alpine3.22 sh -c \
+  -v deployone-go-cache:/root/.cache -w /src golang:1.26.11-alpine sh -c \
   'for a in amd64 arm64; do CGO_ENABLED=0 GOOS=linux GOARCH=$a go build -trimpath -ldflags "-s -w" -o /out/deployone-agent-linux-$a ./cmd/deployone-agent || exit 1; done'

@@ -15,7 +15,7 @@ change has to clear, and the conventions the codebase follows.
 ## Development setup
 
 Requirements: Docker, Python 3.12 with [uv](https://docs.astral.sh/uv/), Node 22 and
-pnpm 9 (`corepack enable`). Go 1.24 is optional: the Makefile runs the agent's toolchain
+pnpm 9 (`corepack enable`). Go 1.26 is optional: the Makefile runs the agent's toolchain
 in a pinned container when `go` is not installed.
 
 ```bash
