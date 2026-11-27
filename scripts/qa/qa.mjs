@@ -138,7 +138,26 @@ async function inspect(page) {
     const errorStates = [...document.querySelectorAll("[data-qa='error-state']")].map((el) => el.textContent?.slice(0, 80) ?? "");
     const main = document.querySelector("main") ?? document.body;
     const text = (main.textContent ?? "").replace(/\s+/g, " ").trim();
-    return { overflow, broken, errorStates, empty: text.length < 40 };
+    // Content that runs past the right edge while a parent hides it (no page scroll, but a
+    // card or chip clipped at the screen edge). Skipped: elements inside a horizontal
+    // scroller (meant to extend), and elements a component clips on purpose (truncation)
+    // inside a container that itself keeps a gutter from the screen edge.
+    const scrolls = (el) => {
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        const ox = getComputedStyle(p).overflowX;
+        if ((ox === "auto" || ox === "scroll") && p.scrollWidth > p.clientWidth) return true;
+        if ((ox === "hidden" || ox === "clip") && p.getBoundingClientRect().right <= window.innerWidth - 8) return true;
+      }
+      return false;
+    };
+    const clipped = [...main.querySelectorAll("*")]
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && r.right > window.innerWidth + 1 && !scrolls(el);
+      })
+      .slice(0, 3)
+      .map((el) => `${el.tagName.toLowerCase()}.${String(el.className).split(" ").slice(0, 3).join(".")}`);
+    return { overflow, broken, errorStates, clipped, empty: text.length < 40 };
   });
 }
 
@@ -176,6 +195,7 @@ async function main() {
           await page.screenshot({ path: file, fullPage: FULL });
           const issues = [...errors];
           if (found.overflow > 1) issues.push(`horizontal overflow ${found.overflow}px`);
+          if (found.clipped.length) issues.push(`content past the right edge: ${found.clipped.join(", ")}`);
           for (const src of found.broken) issues.push(`broken image ${src}`);
           for (const text of found.errorStates) issues.push(`error state: ${text}`);
           if (found.empty) issues.push("page is empty with no explanation");

@@ -62,7 +62,7 @@ async function api(cookie, url) {
 async function cancelPending(cookie, orgId) {
   const page = await api(cookie, `/api/v1/confirmations?org_id=${orgId}&status=pending&limit=50`);
   for (const c of page.items) {
-    const resp = await fetch(`${BASE}/api/v1/confirmations/${c.id}/cancel`, { method: "POST", headers: { cookie } });
+    const resp = await fetch(`${BASE}/api/v1/confirmations/${c.id}/cancel`, { method: "POST", headers: { cookie, "x-d1-csrf": "1" } });
     if (!resp.ok) throw new Error(`cancel ${c.id}: ${resp.status} ${await resp.text()}`);
   }
 }
