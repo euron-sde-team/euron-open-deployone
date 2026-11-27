@@ -64,7 +64,7 @@ function TeamPanel({ admin }: { admin: boolean }) {
   const [password, setPassword] = React.useState("");
   const [newRole, setNewRole] = React.useState<MemberRole>("deployer");
   return (
-    <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.4fr_1fr]">
       <Surface>
         <SurfaceHeader title="People" description="Roles apply to the whole organization." />
         <div className="divide-y divide-hairline px-5 pb-3">

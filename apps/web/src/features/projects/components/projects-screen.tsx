@@ -46,7 +46,7 @@ export function ProjectsScreen() {
           <ErrorState error={q.error} onRetry={() => void q.refetch()} />
         </Surface>
       ) : !q.data ? (
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {Array.from({ length: 2 }, (_, i) => (
             <Skeleton key={i} className="h-48 rounded-2xl" />
           ))}
@@ -61,7 +61,7 @@ export function ProjectsScreen() {
           />
         </Surface>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {q.data.map((p) => (
             <Link key={p.id} href={`/projects/${p.id}`} data-qa="project-card" className="surface flex flex-col gap-4 p-5 transition-shadow hover:shadow-[var(--elev-3)] focus-visible:outline-2 focus-visible:outline-ring">
               <div>

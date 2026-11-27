@@ -89,7 +89,7 @@ export function ServerDetailScreen({ id }: { id: string }) {
           )
         }
       />
-      <div className="grid gap-4 lg:grid-cols-[1fr_1.25fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_1.25fr]">
         <div className="flex flex-col gap-4">
           <Surface>
             <SurfaceHeader title="Connection" description="How DeployOne reached this server when it set it up." />

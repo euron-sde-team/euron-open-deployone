@@ -109,7 +109,7 @@ export function ProjectDetailScreen({ id }: { id: string }) {
               />
             </Surface>
           ) : (
-            <div className="grid gap-3 xl:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
               {p.environments.map((e) => (
                 <EnvironmentCard key={e.id} env={e} projectId={p.id} role={role} hasRepo={!!p.repository} />
               ))}

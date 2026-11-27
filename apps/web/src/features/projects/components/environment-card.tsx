@@ -21,7 +21,7 @@ export function EnvironmentCard({ env, projectId, role, hasRepo }: { env: Enviro
   const allowed = canChangeEnvironment(role, env.kind);
   const production = env.kind === "production";
   return (
-    <div className="surface flex flex-col gap-4 p-5" data-qa={`env-${env.name}`}>
+    <div className="surface flex min-w-0 flex-col gap-4 p-5" data-qa={`env-${env.name}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 text-[15px] font-semibold">
@@ -109,7 +109,7 @@ export function EnvironmentCard({ env, projectId, role, hasRepo }: { env: Enviro
       <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
         {env.urls.length ? (
           env.urls.map((u) => (
-            <a key={u} href={u} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-primary-soft px-2 py-1 font-medium text-primary hover:underline">
+            <a key={u} href={u} target="_blank" rel="noreferrer" className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-lg bg-primary-soft px-2 py-1 font-medium break-all text-primary hover:underline">
               {u.replace("https://", "")}
               <ExternalLinkIcon className="size-3" />
             </a>
