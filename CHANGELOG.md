@@ -55,3 +55,10 @@ A1 to A13.
 - **Infrastructure**: Terraform modules for network, database, cache, storage, KMS,
   secrets, ECR, the build host, the ECS service (api, gateway, worker, web, migrate) and
   observability; environments `local-floci`, `aws-dev`, `aws-prod`.
+
+### Security
+
+- Dependency baselines are free of known advisories: Next.js 15.5.29 and the agent built
+  with Go 1.26.11 (`govulncheck` reports nothing), with `pip-audit` and `pnpm audit` clean.
+- CI scans the full git history with gitleaks; the allowlist is limited to the demo's
+  fictional keys.
