@@ -111,6 +111,7 @@ test-matrix: ## Integration tests under every backend DeployOne branches on: sto
 	@scripts/test-matrix.sh
 
 e2e: ## Browser end-to-end tests (Playwright) against the running stack (make up && make demo)
+	$(FLOCI) --profile test up -d --wait vps-test pebble-short
 	cd e2e && pnpm install --frozen-lockfile && pnpm exec playwright install chromium && \
 	  WEB_URL=http://localhost:$(WEB_PORT) API_URL=http://localhost:$(API_PORT) MOCK_GITHUB_URL=http://localhost:$(MOCK_GH_PORT) \
 	  HTTPS_PORT=$(HTTPS_PORT) E2E_PASSWORD='$(DEMO_PW)' pnpm test
