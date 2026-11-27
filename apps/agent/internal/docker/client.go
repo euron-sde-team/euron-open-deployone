@@ -140,7 +140,7 @@ func (c *Client) Pull(ctx context.Context, image string, auth *RegistryAuth, onL
 	q := url.Values{"fromImage": {image}}
 	headers := map[string]string{}
 	if auth != nil {
-		raw, _ := json.Marshal(auth)
+		raw, _ := json.Marshal(auth) //nolint:gosec // the Docker API takes registry credentials as JSON in X-Registry-Auth, sent to the local socket only
 		headers["X-Registry-Auth"] = base64.URLEncoding.EncodeToString(raw)
 	}
 	resp, err := c.do(ctx, http.MethodPost, "/images/create", q, nil, headers)

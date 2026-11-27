@@ -86,7 +86,7 @@ jobs:
           unformatted="$(gofmt -l .)"
           if [ -n "$unformatted" ]; then echo "not gofmt-formatted:"; echo "$unformatted"; exit 1; fi
       - run: go vet ./...
-      # Same linter version as make agent-lint (golangci/golangci-lint:v2.5.0-alpine).
+      # Same linter version as make agent-lint (golangci/golangci-lint:v2.15.0-alpine).
       - uses: golangci/golangci-lint-action@v8
         with:
           version: v2.5.0
